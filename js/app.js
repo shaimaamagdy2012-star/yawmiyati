@@ -1,0 +1,543 @@
+/**
+ * app.js
+ * Main application controller for Yawmiyati (يوميّاتي).
+ */
+(function () {
+  'use strict';
+
+  const { THEMES, toDateKey, addDays, store } = window.YawmiyatiStore;
+  const { formatFullArabicDate } = window.YawmiyatiAnalytics;
+  const UI = window.YawmiyatiUI;
+
+  const todayKey = toDateKey(new Date());
+
+  const uiState = {
+    todayKey,
+    selectedDate: todayKey,
+    activeTab: 'dashboard',
+    activePeriod: 'weekly',
+    compFilter: 'all',
+    trendMetric: 'worship',
+    deferredInstallPrompt: null,
+    canInstallPrompt: false
+  };
+
+  // DOM References
+  const mainContent = document.getElementById('mainContent');
+  const dateStrip = document.getElementById('dateStrip');
+  const selectedDateBadge = document.getElementById('selectedDateBadge');
+  const selectedDateText = document.getElementById('selectedDateText');
+  const nativeDateInput = document.getElementById('nativeDateInput');
+  const btnJumpToday = document.getElementById('btnJumpToday');
+  const btnInstallHeader = document.getElementById('btnInstallHeader');
+  const themeCycleIcon = document.getElementById('themeCycleIcon');
+  const themeCycleLabel = document.getElementById('themeCycleLabel');
+  const metaThemeColor = document.getElementById('metaThemeColor');
+
+  const modalBackdrop = document.getElementById('modalBackdrop');
+  const modalTitle = document.getElementById('modalTitle');
+  const modalBody = document.getElementById('modalBody');
+  const modalCloseBtn = document.getElementById('modalCloseBtn');
+  const toastContainer = document.getElementById('toastContainer');
+
+  function showToast(msg) {
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = msg;
+    toastContainer.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = '0';
+      el.style.transition = 'opacity 0.25s ease';
+      setTimeout(() => el.remove(), 260);
+    }, 2400);
+  }
+
+  function applyTheme(themeId) {
+    const theme = THEMES.find((t) => t.id === themeId) || THEMES[0];
+    document.documentElement.setAttribute('data-theme', theme.id);
+    if (metaThemeColor) metaThemeColor.setAttribute('content', theme.metaColor);
+    const isDark = theme.id.startsWith('dark');
+    if (themeCycleIcon) themeCycleIcon.textContent = isDark ? '🌙' : '☀️';
+    if (themeCycleLabel) themeCycleLabel.textContent = theme.name;
+  }
+
+  function openModal(title, htmlContent) {
+    modalTitle.textContent = title;
+    modalBody.innerHTML = htmlContent;
+    modalBackdrop.classList.add('open');
+    modalBackdrop.setAttribute('aria-hidden', 'false');
+  }
+
+  function closeModal() {
+    modalBackdrop.classList.remove('open');
+    modalBackdrop.setAttribute('aria-hidden', 'true');
+    modalBody.innerHTML = '';
+  }
+
+  function updateDateStrip() {
+    const isSettings = uiState.activeTab === 'settings';
+    dateStrip.style.display = isSettings ? 'none' : 'flex';
+    nativeDateInput.value = uiState.selectedDate;
+    selectedDateText.textContent = formatFullArabicDate(uiState.selectedDate);
+
+    const yesterday = addDays(uiState.todayKey, -1);
+    if (uiState.selectedDate === uiState.todayKey) {
+      selectedDateBadge.textContent = 'اليوم';
+      btnJumpToday.style.display = 'none';
+    } else if (uiState.selectedDate === yesterday) {
+      selectedDateBadge.textContent = 'أمس';
+      btnJumpToday.style.display = 'inline-block';
+    } else {
+      selectedDateBadge.textContent = 'تاريخ مخصص';
+      btnJumpToday.style.display = 'inline-block';
+    }
+  }
+
+  function render() {
+    const state = store.getState();
+    applyTheme(state.settings.theme);
+    updateDateStrip();
+
+    // Update active nav item
+    document.querySelectorAll('.nav-item').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.tab === uiState.activeTab);
+    });
+
+    if (uiState.activeTab === 'dashboard') {
+      mainContent.innerHTML = UI.renderDashboard(uiState);
+    } else if (uiState.activeTab === 'expenses') {
+      mainContent.innerHTML = UI.renderExpenses(uiState);
+    } else if (uiState.activeTab === 'sports') {
+      mainContent.innerHTML = UI.renderSports(uiState);
+    } else if (uiState.activeTab === 'worship') {
+      mainContent.innerHTML = UI.renderWorship(uiState);
+    } else if (uiState.activeTab === 'settings') {
+      mainContent.innerHTML = UI.renderSettings(uiState);
+    }
+  }
+
+  function setTab(tab) {
+    uiState.activeTab = tab;
+    render();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  // Subscribe to store updates
+  store.subscribe(() => {
+    render();
+  });
+
+  // Bottom Navigation
+  document.querySelectorAll('.nav-item').forEach((btn) => {
+    btn.addEventListener('click', () => setTab(btn.dataset.tab));
+  });
+
+  // Header Controls
+  document.getElementById('btnThemeCycle').addEventListener('click', () => {
+    const curr = store.getState().settings.theme;
+    const idx = THEMES.findIndex((t) => t.id === curr);
+    const next = THEMES[(idx + 1) % THEMES.length];
+    store.setTheme(next.id);
+    showToast(`تم التبديل إلى مود: ${next.name}`);
+  });
+
+  document.getElementById('btnQuickAdd').addEventListener('click', () => {
+    if (uiState.activeTab === 'expenses') {
+      openModal('تسجيل مصروف جديد', UI.renderModalExpenseForm(null, null, uiState.selectedDate));
+    } else if (uiState.activeTab === 'sports') {
+      openModal('إضافة نشاط رياضي جديد', UI.renderModalSportItemForm(null));
+    } else if (uiState.activeTab === 'worship') {
+      openModal('إضافة عبادة / ورد جديد', UI.renderModalWorshipItemForm(null));
+    } else {
+      openModal('تسجيل سريع', UI.renderQuickAddChooser());
+    }
+  });
+
+  // Date Controls
+  document.getElementById('btnPrevDay').addEventListener('click', () => {
+    uiState.selectedDate = addDays(uiState.selectedDate, -1);
+    render();
+  });
+
+  document.getElementById('btnNextDay').addEventListener('click', () => {
+    uiState.selectedDate = addDays(uiState.selectedDate, 1);
+    render();
+  });
+
+  btnJumpToday.addEventListener('click', () => {
+    uiState.selectedDate = uiState.todayKey;
+    render();
+  });
+
+  nativeDateInput.addEventListener('change', (e) => {
+    if (e.target.value) {
+      uiState.selectedDate = e.target.value;
+      render();
+    }
+  });
+
+  // Modal Close
+  modalCloseBtn.addEventListener('click', closeModal);
+  modalBackdrop.addEventListener('click', (e) => {
+    if (e.target === modalBackdrop) closeModal();
+  });
+
+  // Event Delegation inside Main Content & Modal
+  document.addEventListener('click', (e) => {
+    const target = e.target.closest('button, [data-jump-tab]');
+    if (!target) return;
+
+    // Jump to tab from dashboard pillar cards
+    if (target.dataset.jumpTab) {
+      setTab(target.dataset.jumpTab);
+      return;
+    }
+
+    // Period switcher
+    if (target.dataset.period) {
+      uiState.activePeriod = target.dataset.period;
+      render();
+      return;
+    }
+
+    // Comparison filter
+    if (target.dataset.compFilter) {
+      uiState.compFilter = target.dataset.compFilter;
+      render();
+      return;
+    }
+
+    // Trend chart metric
+    if (target.dataset.trendMetric) {
+      uiState.trendMetric = target.dataset.trendMetric;
+      render();
+      return;
+    }
+
+    // Theme selection card
+    if (target.dataset.selectTheme) {
+      store.setTheme(target.dataset.selectTheme);
+      const t = THEMES.find((x) => x.id === target.dataset.selectTheme);
+      showToast(`تم تفعيل مود ${t ? t.name : ''} ✨`);
+      return;
+    }
+
+    // Emoji picker inside modal
+    if (target.dataset.pickEmoji) {
+      const emoji = target.dataset.pickEmoji;
+      const input = document.getElementById('modalIconInput');
+      if (input) input.value = emoji;
+      document.querySelectorAll('.emoji-choice').forEach((btn) => {
+        btn.classList.toggle('selected', btn.dataset.pickEmoji === emoji);
+      });
+      return;
+    }
+
+    const action = target.dataset.action;
+    if (!action) return;
+
+    const state = store.getState();
+    const id = target.dataset.id;
+
+    switch (action) {
+      case 'quick-exp':
+        openModal('تسجيل مصروف جديد', UI.renderModalExpenseForm(null, null, uiState.selectedDate));
+        break;
+      case 'quick-sport':
+        closeModal();
+        setTab('sports');
+        break;
+      case 'quick-worship':
+        closeModal();
+        setTab('worship');
+        break;
+
+      // Expenses Actions
+      case 'add-expense':
+        openModal('تسجيل مصروف جديد', UI.renderModalExpenseForm(null, null, uiState.selectedDate));
+        break;
+      case 'add-expense-cat':
+        openModal('تسجيل مصروف جديد', UI.renderModalExpenseForm(null, target.dataset.catId, uiState.selectedDate));
+        break;
+      case 'edit-expense': {
+        const entry = state.expenseEntries.find((x) => x.id === id);
+        if (entry) openModal('تعديل المصروف', UI.renderModalExpenseForm(entry, null, uiState.selectedDate));
+        break;
+      }
+      case 'delete-expense':
+        if (confirm('هل تريدين حذف هذا المصروف؟')) {
+          store.deleteExpense(id);
+          showToast('تم حذف المصروف');
+        }
+        break;
+      case 'add-exp-cat':
+        openModal('إضافة تصنيف مصاريف جديد', UI.renderModalExpenseCatForm(null));
+        break;
+      case 'edit-exp-cat': {
+        const cat = state.expenseCategories.find((c) => c.id === id);
+        if (cat) openModal('تعديل تصنيف المصاريف', UI.renderModalExpenseCatForm(cat));
+        break;
+      }
+      case 'delete-exp-cat':
+        if (confirm('هل تريدين حذف هذا التصنيف؟')) {
+          store.deleteExpenseCategory(id);
+          showToast('تم حذف التصنيف');
+        }
+        break;
+      case 'edit-budget':
+        openModal('تعديل الميزانية اليومية', `
+          <form id="modalForm" class="form-stack" data-form-type="budget">
+            <div class="form-group">
+              <label class="form-label">الميزانية اليومية (${state.settings.currency})</label>
+              <input type="number" min="1" name="dailyExpenseBudget" class="form-input" value="${state.settings.dailyExpenseBudget}" required />
+            </div>
+            <button type="submit" class="btn btn-primary">حفظ الميزانية</button>
+          </form>
+        `);
+        break;
+
+      // Sports Actions
+      case 'toggle-sport': {
+        const item = state.sportsItems.find((s) => s.id === id);
+        if (!item) return;
+        const log = store.getSportLog(uiState.selectedDate, id);
+        const nextDone = !(log.done || log.value >= item.target);
+        const nextVal = nextDone ? Math.max(log.value || 0, item.target) : 0;
+        store.setSportLog(uiState.selectedDate, id, { value: nextVal, done: nextDone });
+        if (nextDone) showToast(`عاش! تم إنجاز ${item.name} 💪`);
+        break;
+      }
+      case 'step-sport': {
+        const item = state.sportsItems.find((s) => s.id === id);
+        if (!item) return;
+        const delta = Number(target.dataset.delta) || 0;
+        const log = store.getSportLog(uiState.selectedDate, id);
+        const nextVal = Math.max(0, (Number(log.value) || 0) + delta);
+        store.setSportLog(uiState.selectedDate, id, { value: nextVal, done: nextVal >= item.target });
+        break;
+      }
+      case 'log-sport-modal': {
+        const item = state.sportsItems.find((s) => s.id === id);
+        if (item) openModal('تسجيل تفاصيل التمرين', UI.renderModalSportLogForm(item, uiState.selectedDate));
+        break;
+      }
+      case 'add-sport-item':
+        openModal('إضافة نشاط رياضي جديد', UI.renderModalSportItemForm(null));
+        break;
+      case 'edit-sport-item': {
+        const item = state.sportsItems.find((s) => s.id === id);
+        if (item) openModal('تعديل النشاط الرياضي', UI.renderModalSportItemForm(item));
+        break;
+      }
+      case 'delete-sport-item':
+        if (confirm('هل تريدين حذف هذا النشاط الرياضي؟')) {
+          store.deleteSportItem(id);
+          showToast('تم حذف النشاط');
+        }
+        break;
+
+      // Worship Actions
+      case 'toggle-worship': {
+        const item = state.worshipItems.find((w) => w.id === id);
+        if (!item) return;
+        const log = store.getWorshipLog(uiState.selectedDate, id);
+        const nextDone = !(log.done || log.value >= item.target);
+        const nextVal = nextDone ? Math.max(log.value || 0, item.target) : 0;
+        store.setWorshipLog(uiState.selectedDate, id, { value: nextVal, done: nextDone });
+        if (nextDone) showToast(`تقبّل الله! تم تسجيل ${item.name} 🌿`);
+        break;
+      }
+      case 'step-worship': {
+        const item = state.worshipItems.find((w) => w.id === id);
+        if (!item) return;
+        const delta = Number(target.dataset.delta) || 0;
+        const log = store.getWorshipLog(uiState.selectedDate, id);
+        const nextVal = Math.max(0, (Number(log.value) || 0) + delta);
+        store.setWorshipLog(uiState.selectedDate, id, { value: nextVal, done: nextVal >= item.target });
+        break;
+      }
+      case 'add-worship-item': {
+        const freq = target.dataset.freq === 'weekly' ? 'weekly' : 'daily';
+        const title = freq === 'weekly' ? 'إضافة ورد أسبوعي جديد' : 'إضافة ورد يومي / عبادة جديدة';
+        openModal(title, UI.renderModalWorshipItemForm(null, freq));
+        break;
+      }
+      case 'edit-worship-item': {
+        const item = state.worshipItems.find((w) => w.id === id);
+        if (item) openModal('تعديل العبادة', UI.renderModalWorshipItemForm(item));
+        break;
+      }
+      case 'delete-worship-item':
+        if (confirm('هل تريدين حذف هذا البند؟')) {
+          store.deleteWorshipItem(id);
+          showToast('تم حذف العبادة');
+        }
+        break;
+
+      // Settings & Backup
+      case 'save-general-settings': {
+        const currency = document.getElementById('settingCurrency')?.value || 'ج.م';
+        const dailyExpenseBudget = Number(document.getElementById('settingDailyBudget')?.value) || 450;
+        store.updateSettings({ currency, dailyExpenseBudget });
+        showToast('تم حفظ التفضيلات بنجاح ✅');
+        break;
+      }
+      case 'export-backup': {
+        const json = store.exportJSON();
+        const blob = new Blob([json], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `yawmiyati-backup-${uiState.todayKey}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('تم تحميل النسخة الاحتياطية 💾');
+        break;
+      }
+      case 'clear-all-data':
+        if (confirm('سيتم مسح جميع السجلات اليومية والبدء بصفحة نظيفة مع الحفاظ على البنود الأساسية. هل أنتِ متأكدة؟')) {
+          store.clearAllToFresh();
+          showToast('تم مسح السجلات وبدء صفحة نظيفة 🌱');
+        }
+        break;
+      case 'restore-demo-data':
+        if (confirm('هل تريدين تعبئة بيانات تجريبية لآخر 400 يوم لمعاينة الداشبورد والمقارنات؟')) {
+          store.restoreDemoData();
+          showToast('تم تحميل البيانات التجريبية للمعاينة ✨');
+        }
+        break;
+      case 'trigger-pwa-install':
+        if (uiState.deferredInstallPrompt) {
+          uiState.deferredInstallPrompt.prompt();
+          uiState.deferredInstallPrompt.userChoice.then(() => {
+            uiState.deferredInstallPrompt = null;
+            uiState.canInstallPrompt = false;
+            btnInstallHeader.style.display = 'none';
+            render();
+          });
+        }
+        break;
+    }
+  });
+
+  // Form Submission inside Modal
+  document.addEventListener('submit', (e) => {
+    if (e.target.id !== 'modalForm') return;
+    e.preventDefault();
+
+    const form = e.target;
+    const type = form.dataset.formType;
+    const editId = form.dataset.editId;
+    const fd = new FormData(form);
+
+    if (type === 'expense') {
+      const payload = {
+        date: fd.get('date'),
+        categoryId: fd.get('categoryId'),
+        amount: fd.get('amount'),
+        note: fd.get('note')
+      };
+      if (editId) {
+        store.updateExpense(editId, payload);
+        showToast('تم تعديل المصروف ✅');
+      } else {
+        store.addExpense(payload);
+        uiState.selectedDate = payload.date;
+        showToast('تمت إضافة المصروف 💳');
+      }
+      closeModal();
+    } else if (type === 'exp-cat') {
+      store.saveExpenseCategory({
+        id: editId || null,
+        name: fd.get('name'),
+        dailyLimit: fd.get('dailyLimit'),
+        icon: fd.get('icon')
+      });
+      closeModal();
+      showToast(editId ? 'تم تعديل التصنيف ✅' : 'تمت إضافة التصنيف ✨');
+    } else if (type === 'sport-item') {
+      store.saveSportItem({
+        id: editId || null,
+        name: fd.get('name'),
+        target: fd.get('target'),
+        unit: fd.get('unit'),
+        icon: fd.get('icon'),
+        mode: 'numeric'
+      });
+      closeModal();
+      showToast(editId ? 'تم تعديل النشاط ✅' : 'تمت إضافة النشاط الرياضي 💪');
+    } else if (type === 'sport-log') {
+      const itemId = form.dataset.itemId;
+      const item = store.getState().sportsItems.find((s) => s.id === itemId);
+      const val = Number(fd.get('value')) || 0;
+      store.setSportLog(uiState.selectedDate, itemId, {
+        value: val,
+        done: item ? val >= item.target : val > 0,
+        note: fd.get('note')
+      });
+      closeModal();
+      showToast('تم حفظ جلسة التمرين 🏋️‍♀️');
+    } else if (type === 'worship-item') {
+      store.saveWorshipItem({
+        id: editId || null,
+        name: fd.get('name'),
+        frequency: fd.get('frequency') || 'daily',
+        mode: fd.get('mode'),
+        target: fd.get('target'),
+        unit: fd.get('unit'),
+        icon: fd.get('icon')
+      });
+      closeModal();
+      showToast(editId ? 'تم تعديل العبادة ✅' : 'تمت إضافة العبادة 🕌');
+    } else if (type === 'budget') {
+      store.updateSettings({ dailyExpenseBudget: Number(fd.get('dailyExpenseBudget')) || 450 });
+      closeModal();
+      showToast('تم تحديث الميزانية اليومية 🎯');
+    }
+  });
+
+  // Backup Import Input
+  document.addEventListener('change', (e) => {
+    if (e.target.id !== 'importBackupInput') return;
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        store.importJSON(reader.result);
+        showToast('تمت استعادة النسخة الاحتياطية بنجاح 🎉');
+      } catch (err) {
+        alert('تعذرت قراءة الملف: ' + err.message);
+      }
+    };
+    reader.readAsText(file);
+  });
+
+  // PWA Install Prompt
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    uiState.deferredInstallPrompt = e;
+    uiState.canInstallPrompt = true;
+    if (btnInstallHeader) {
+      btnInstallHeader.style.display = 'inline-flex';
+      btnInstallHeader.onclick = () => {
+        if (uiState.deferredInstallPrompt) {
+          uiState.deferredInstallPrompt.prompt();
+        }
+      };
+    }
+    if (uiState.activeTab === 'settings') render();
+  });
+
+  // Register Service Worker
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch((err) => {
+        console.warn('SW registration skipped/failed:', err);
+      });
+    });
+  }
+
+  // Initial Render
+  render();
+})();

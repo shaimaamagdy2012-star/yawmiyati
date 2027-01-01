@@ -1,0 +1,12 @@
+{
+  "appId": "com.yawmiyati.dailytracker",
+  "appName": "يوميّاتي",
+  "webDir": ".",
+  "bundledWebRuntime": false,
+  "ios": {
+    "contentInset": "always"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
