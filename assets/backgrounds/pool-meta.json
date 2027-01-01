@@ -1,0 +1,100 @@
+[
+  {
+    "id": "photo-1509316785289-025f5b846b35",
+    "label": "كثبان الصحراء الذهبية",
+    "category": "desert",
+    "local": "./assets/backgrounds/bg-01.jpg",
+    "remote": "https://images.unsplash.com/photo-1509316785289-025f5b846b35?auto=format&fit=crop&w=1920&q=82"
+  },
+  {
+    "id": "photo-1470071459604-3b5ec3a7fe05",
+    "label": "ضباب الجبال الهادئ",
+    "category": "mountains",
+    "local": "./assets/backgrounds/bg-02.jpg",
+    "remote": "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=1920&q=82"
+  },
+  {
+    "id": "photo-1507525428034-b723cf961d3e",
+    "label": "شاطئ البحر الفيروزي",
+    "category": "sea",
+    "local": "./assets/backgrounds/bg-03.jpg",
+    "remote": "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1920&q=82"
+  },
+  {
+    "id": "photo-1464822759023-fed622ff2c3b",
+    "label": "قمم الجبال الشامخة",
+    "category": "mountains",
+    "local": "./assets/backgrounds/bg-04.jpg",
+    "remote": "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1920&q=82"
+  },
+  {
+    "id": "photo-1500530855697-b586d89ba3ee",
+    "label": "غروب البحيرة الساحر",
+    "category": "sunset",
+    "local": "./assets/backgrounds/bg-05.jpg",
+    "remote": "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1920&q=82"
+  },
+  {
+    "id": "photo-1493246507139-91e8fad9978e",
+    "label": "سحر الطبيعة الجبلية",
+    "category": "mountains",
+    "local": "./assets/backgrounds/bg-06.jpg",
+    "remote": "https://images.unsplash.com/photo-1493246507139-91e8fad9978e?auto=format&fit=crop&w=1920&q=82"
+  },
+  {
+    "id": "photo-1504608524841-42fe6f032b4b",
+    "label": "سحب الغروب الناعمة",
+    "category": "sky",
+    "local": "./assets/backgrounds/bg-07.jpg",
+    "remote": "https://images.unsplash.com/photo-1504608524841-42fe6f032b4b?auto=format&fit=crop&w=1920&q=82"
+  },
+  {
+    "id": "photo-1470252649378-9c29740c9fa8",
+    "label": "شروق الصباح الدافئ",
+    "category": "sunrise",
+    "local": "./assets/backgrounds/bg-08.jpg",
+    "remote": "https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?auto=format&fit=crop&w=1920&q=82"
+  },
+  {
+    "id": "photo-1441974231531-c6227db76b6e",
+    "label": "أشعة الشمس في الغابة",
+    "category": "nature",
+    "local": "./assets/backgrounds/bg-09.jpg",
+    "remote": "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=1920&q=82"
+  },
+  {
+    "id": "photo-1518837695005-2083093ee35b",
+    "label": "أمواج البحر الهادئة",
+    "category": "sea",
+    "local": "./assets/backgrounds/bg-10.jpg",
+    "remote": "https://images.unsplash.com/photo-1518837695005-2083093ee35b?auto=format&fit=crop&w=1920&q=82"
+  },
+  {
+    "id": "photo-1473580044384-7ba9967e16a0",
+    "label": "رمال الغروب الدافئة",
+    "category": "desert",
+    "local": "./assets/backgrounds/bg-11.jpg",
+    "remote": "https://images.unsplash.com/photo-1473580044384-7ba9967e16a0?auto=format&fit=crop&w=1920&q=82"
+  },
+  {
+    "id": "photo-1511818966892-d7d671e672a2",
+    "label": "عمارة عصرية فاخرة",
+    "category": "arch",
+    "local": "./assets/backgrounds/bg-12.jpg",
+    "remote": "https://images.unsplash.com/photo-1511818966892-d7d671e672a2?auto=format&fit=crop&w=1920&q=82"
+  },
+  {
+    "id": "photo-1519681393784-d120267933ba",
+    "label": "سماء الليل والجبال",
+    "category": "night",
+    "local": "./assets/backgrounds/bg-13.jpg",
+    "remote": "https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=1920&q=82"
+  },
+  {
+    "id": "photo-1516410529446-2c777cb7366d",
+    "label": "هدوء الشاطئ عند الغروب",
+    "category": "beach",
+    "local": "./assets/backgrounds/bg-14.jpg",
+    "remote": "https://images.unsplash.com/photo-1516410529446-2c777cb7366d?auto=format&fit=crop&w=1920&q=82"
+  }
+]

@@ -5,21 +5,30 @@
 (function () {
   'use strict';
 
-  const { THEMES, toDateKey, addDays, store } = window.YawmiyatiStore;
+  const { THEMES, AUTO_THEME, toDateKey, addDays, store } = window.YawmiyatiStore;
   const { formatFullArabicDate } = window.YawmiyatiAnalytics;
   const Notifs = window.YawmiyatiNotifications;
   const UI = window.YawmiyatiUI;
+  const Backgrounds = window.YawmiyatiBackgrounds || null;
+
+  const TAB_ORDER = ['dashboard', 'tasks', 'notes', 'expenses', 'sports', 'worship', 'settings'];
+  const themeMedia = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  let lastFocusedEl = null;
 
   const todayKey = toDateKey(new Date());
+  const initialHashTab = (window.location.hash || '').replace('#', '');
 
   const uiState = {
     todayKey,
     selectedDate: todayKey,
-    activeTab: 'dashboard',
+    activeTab: TAB_ORDER.includes(initialHashTab) ? initialHashTab : 'dashboard',
     activePeriod: 'weekly',
     compFilter: 'all',
     trendMetric: 'worship',
     taskFilter: 'today',
+    taskPriorityFilter: 'all',
+    notesFilter: 'all',
+    notesQuery: '',
     notifPermission: 'default',
     deferredInstallPrompt: null,
     canInstallPrompt: false
@@ -37,6 +46,7 @@
   const themeCycleLabel = document.getElementById('themeCycleLabel');
   const metaThemeColor = document.getElementById('metaThemeColor');
 
+  const bottomNav = document.getElementById('bottomNav');
   const modalBackdrop = document.getElementById('modalBackdrop');
   const modalTitle = document.getElementById('modalTitle');
   const modalBody = document.getElementById('modalBody');
@@ -55,26 +65,75 @@
     }, 2400);
   }
 
+  function resolveEffectiveThemeId(themeId) {
+    if (themeId === 'auto') {
+      return themeMedia && themeMedia.matches ? 'dark-aurora' : 'light-frosted';
+    }
+    return THEMES.some((t) => t.id === themeId) ? themeId : THEMES[0].id;
+  }
+
   function applyTheme(themeId) {
-    const theme = THEMES.find((t) => t.id === themeId) || THEMES[0];
+    const pref = themeId || 'light-frosted';
+    const effectiveId = resolveEffectiveThemeId(pref);
+    const theme = THEMES.find((t) => t.id === effectiveId) || THEMES[0];
     document.documentElement.setAttribute('data-theme', theme.id);
+    document.documentElement.setAttribute('data-theme-pref', pref);
     if (metaThemeColor) metaThemeColor.setAttribute('content', theme.metaColor);
+
     const isDark = theme.id.startsWith('dark');
-    if (themeCycleIcon) themeCycleIcon.textContent = isDark ? '🌙' : '☀️';
-    if (themeCycleLabel) themeCycleLabel.textContent = theme.name;
+    let currentLabel = theme.name;
+    if (pref === 'auto') {
+      currentLabel = AUTO_THEME ? AUTO_THEME.name : 'تلقائي';
+      if (themeCycleIcon) themeCycleIcon.textContent = '🌗';
+    } else if (themeCycleIcon) {
+      themeCycleIcon.textContent = isDark ? '🌙' : '☀️';
+    }
+    if (themeCycleLabel) themeCycleLabel.textContent = currentLabel;
+    const themeBtn = document.getElementById('btnThemeCycle');
+    if (themeBtn) {
+      themeBtn.setAttribute('aria-label', currentLabel + ' — تغيير المظهر بين فاتح وليلي وتلقائي');
+      themeBtn.setAttribute('title', currentLabel + ' — اضغطي للتبديل');
+    }
+  }
+
+  function applyBackgroundSettings() {
+    if (!Backgrounds) return;
+    const s = store.getState().settings || {};
+    Backgrounds.applyVisibility();
+    Backgrounds.setOverlayStrength(s.bgOverlayStrength !== undefined ? s.bgOverlayStrength : 62);
   }
 
   function openModal(title, htmlContent) {
+    if (!modalBackdrop.classList.contains('open')) {
+      lastFocusedEl = document.activeElement;
+    }
     modalTitle.textContent = title;
     modalBody.innerHTML = htmlContent;
     modalBackdrop.classList.add('open');
     modalBackdrop.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('modal-open');
+
+    requestAnimationFrame(() => {
+      if (!modalBackdrop.classList.contains('open')) return;
+      const focusTarget = modalBody.querySelector(
+        '[autofocus], input:not([type="hidden"]):not([type="radio"]):not([type="checkbox"]), textarea, select, button'
+      );
+      if (focusTarget) {
+        try { focusTarget.focus({ preventScroll: true }); } catch (e) { focusTarget.focus(); }
+      }
+    });
   }
 
   function closeModal() {
+    if (!modalBackdrop.classList.contains('open')) return;
     modalBackdrop.classList.remove('open');
     modalBackdrop.setAttribute('aria-hidden', 'true');
     modalBody.innerHTML = '';
+    document.body.classList.remove('modal-open');
+    if (lastFocusedEl && document.contains(lastFocusedEl)) {
+      try { lastFocusedEl.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+    }
+    lastFocusedEl = null;
   }
 
   function updateDateStrip() {
@@ -101,15 +160,24 @@
     applyTheme(state.settings.theme);
     updateDateStrip();
 
-    // Update active nav item
+    // Update active nav item + floating glider position
     document.querySelectorAll('.nav-item').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.tab === uiState.activeTab);
+      const isActive = btn.dataset.tab === uiState.activeTab;
+      btn.classList.toggle('active', isActive);
+      if (isActive) btn.setAttribute('aria-current', 'page');
+      else btn.removeAttribute('aria-current');
     });
+    if (bottomNav) {
+      const navIdx = Math.max(0, TAB_ORDER.indexOf(uiState.activeTab));
+      bottomNav.style.setProperty('--active-nav-index', String(navIdx));
+    }
 
     if (uiState.activeTab === 'dashboard') {
       mainContent.innerHTML = UI.renderDashboard(uiState);
     } else if (uiState.activeTab === 'tasks') {
       mainContent.innerHTML = UI.renderTasks(uiState);
+    } else if (uiState.activeTab === 'notes') {
+      mainContent.innerHTML = UI.renderNotes(uiState);
     } else if (uiState.activeTab === 'expenses') {
       mainContent.innerHTML = UI.renderExpenses(uiState);
     } else if (uiState.activeTab === 'sports') {
@@ -121,34 +189,75 @@
     }
   }
 
-  function setTab(tab) {
+  function setTab(tab, opts = {}) {
+    if (!TAB_ORDER.includes(tab)) return;
     uiState.activeTab = tab;
+    if (!opts.skipHash && window.history && window.history.replaceState) {
+      try {
+        const url = tab === 'dashboard' ? window.location.pathname + window.location.search : '#' + tab;
+        window.history.replaceState(null, '', url);
+      } catch (e) { /* ignore */ }
+    }
     render();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
   }
+
+  window.addEventListener('hashchange', () => {
+    const h = (window.location.hash || '').replace('#', '');
+    if (TAB_ORDER.includes(h) && h !== uiState.activeTab) setTab(h, { skipHash: true });
+  });
 
   // Subscribe to store updates
   store.subscribe(() => {
     render();
   });
 
+  // Live background caption sync without re-rendering (never steals input focus)
+  if (Backgrounds) {
+    Backgrounds.subscribe((meta) => {
+      if (!meta) return;
+      const labelText = meta.label || 'طبيعة هادئة';
+      document.querySelectorAll('.photo-caption-label').forEach((el) => {
+        el.textContent = '🖼️ خلفية اليوم: ' + labelText;
+      });
+      const previewCap = document.querySelector('.bg-preview-caption');
+      if (previewCap) previewCap.textContent = 'صورة اليوم: ' + labelText;
+      const previewBanner = document.querySelector('.bg-preview-banner');
+      if (previewBanner && meta.localUrl) previewBanner.style.backgroundImage = `url("${meta.localUrl}")`;
+    });
+  }
+
+  // Auto theme: follow system scheme changes when 'auto' is selected
+  if (themeMedia) {
+    const onSchemeChange = () => {
+      if (store.getState().settings.theme === 'auto') applyTheme('auto');
+    };
+    if (themeMedia.addEventListener) themeMedia.addEventListener('change', onSchemeChange);
+    else if (themeMedia.addListener) themeMedia.addListener(onSchemeChange);
+  }
+
   // Bottom Navigation
   document.querySelectorAll('.nav-item').forEach((btn) => {
     btn.addEventListener('click', () => setTab(btn.dataset.tab));
   });
 
-  // Header Controls
+  // Header Controls (smart cycle: light -> dark -> auto)
   document.getElementById('btnThemeCycle').addEventListener('click', () => {
     const curr = store.getState().settings.theme;
-    const idx = THEMES.findIndex((t) => t.id === curr);
-    const next = THEMES[(idx + 1) % THEMES.length];
-    store.setTheme(next.id);
-    showToast(`تم التبديل إلى مود: ${next.name}`);
+    const cycleOrder = ['light-frosted', 'dark-aurora', 'auto'];
+    const idx = cycleOrder.indexOf(curr);
+    const nextId = cycleOrder[(idx + 1) % cycleOrder.length];
+    store.setTheme(nextId);
+    const info = nextId === 'auto' ? AUTO_THEME : THEMES.find((t) => t.id === nextId);
+    showToast(`تم التبديل إلى مود: ${info ? info.name : nextId} ✨`);
   });
 
   document.getElementById('btnQuickAdd').addEventListener('click', () => {
     if (uiState.activeTab === 'tasks') {
       openModal('إضافة مهمة جديدة', UI.renderModalTaskForm(null, uiState.selectedDate, false));
+    } else if (uiState.activeTab === 'notes') {
+      openModal('ملاحظة / يومية جديدة', UI.renderModalNoteForm(null, uiState.selectedDate));
     } else if (uiState.activeTab === 'expenses') {
       openModal('تسجيل مصروف جديد', UI.renderModalExpenseForm(null, null, uiState.selectedDate));
     } else if (uiState.activeTab === 'sports') {
@@ -187,6 +296,13 @@
   modalCloseBtn.addEventListener('click', closeModal);
   modalBackdrop.addEventListener('click', (e) => {
     if (e.target === modalBackdrop) closeModal();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modalBackdrop.classList.contains('open')) {
+      e.preventDefault();
+      closeModal();
+    }
   });
 
   // Event Delegation inside Main Content & Modal
@@ -228,10 +344,25 @@
       return;
     }
 
+    // Priority filter chips
+    if (target.dataset.prioFilter) {
+      uiState.taskPriorityFilter = target.dataset.prioFilter;
+      render();
+      return;
+    }
+
+    // Notes filter chips
+    if (target.dataset.notesFilter) {
+      uiState.notesFilter = target.dataset.notesFilter;
+      render();
+      return;
+    }
+
     // Theme selection card
     if (target.dataset.selectTheme) {
-      store.setTheme(target.dataset.selectTheme);
-      const t = THEMES.find((x) => x.id === target.dataset.selectTheme);
+      const selected = target.dataset.selectTheme;
+      store.setTheme(selected);
+      const t = selected === 'auto' ? AUTO_THEME : THEMES.find((x) => x.id === selected);
       showToast(`تم تفعيل مود ${t ? t.name : ''} ✨`);
       return;
     }
@@ -242,7 +373,9 @@
       const input = document.getElementById('modalIconInput');
       if (input) input.value = emoji;
       document.querySelectorAll('.emoji-choice').forEach((btn) => {
-        btn.classList.toggle('selected', btn.dataset.pickEmoji === emoji);
+        const isSel = btn.dataset.pickEmoji === emoji;
+        btn.classList.toggle('selected', isSel);
+        btn.setAttribute('aria-pressed', String(isSel));
       });
       return;
     }
@@ -256,6 +389,32 @@
     switch (action) {
       case 'quick-task':
         openModal('إضافة مهمة جديدة', UI.renderModalTaskForm(null, uiState.selectedDate, false));
+        break;
+      case 'quick-note':
+      case 'add-note':
+        openModal('ملاحظة / يومية جديدة', UI.renderModalNoteForm(null, uiState.selectedDate));
+        break;
+      case 'edit-note': {
+        const note = store.getNoteById(id);
+        if (note) openModal('تعديل الملاحظة', UI.renderModalNoteForm(note, note.date));
+        break;
+      }
+      case 'delete-note':
+        if (confirm('هل تريدين حذف هذه الملاحظة من يومياتكِ؟')) {
+          store.deleteNote(id);
+          showToast('تم حذف الملاحظة');
+        }
+        break;
+      case 'next-bg':
+        if (Backgrounds) {
+          Backgrounds.cycleTodayBackground();
+          if (uiState.activeTab === 'dashboard' || uiState.activeTab === 'settings') render();
+          showToast('تم تغيير صورة خلفية اليوم ✨');
+        }
+        break;
+      case 'go-upcoming-tasks':
+        uiState.taskFilter = 'upcoming';
+        setTab('tasks');
         break;
       case 'quick-exp':
         openModal('تسجيل مصروف جديد', UI.renderModalExpenseForm(null, null, uiState.selectedDate));
@@ -539,8 +698,28 @@
     }
   });
 
-  // Form Submission inside Modal
+  // Form Submission inside Modal & Notes Composer
   document.addEventListener('submit', (e) => {
+    if (e.target.id === 'noteComposerForm') {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const text = String(fd.get('text') || '').trim();
+      if (!text) {
+        showToast('اكتبي نص الملاحظة الأول 🌿');
+        return;
+      }
+      store.addNote({
+        title: String(fd.get('title') || '').trim(),
+        text,
+        tag: String(fd.get('tag') || 'يوميات'),
+        date: String(fd.get('date') || uiState.selectedDate)
+      });
+      uiState.notesFilter = 'all';
+      uiState.notesQuery = '';
+      showToast('تم حفظ الملاحظة في يومياتكِ ✨');
+      return;
+    }
+
     if (e.target.id !== 'modalForm') return;
     e.preventDefault();
 
@@ -559,6 +738,7 @@
         notes: fd.get('notes'),
         dueDate,
         dueTime: fd.get('dueTime') || '',
+        priority: fd.get('priority') || 'medium',
         reminder: {
           enabled: remEnabled,
           date: remDate,
@@ -654,11 +834,69 @@
       store.updateSettings({ dailyExpenseBudget: Number(fd.get('dailyExpenseBudget')) || 450 });
       closeModal();
       showToast('تم تحديث الميزانية اليومية 🎯');
+    } else if (type === 'note') {
+      const text = String(fd.get('text') || '').trim();
+      if (!text) {
+        showToast('اكتبي نص الملاحظة الأول 🌿');
+        return;
+      }
+      const notePayload = {
+        title: String(fd.get('title') || '').trim(),
+        text,
+        tag: String(fd.get('tag') || 'يوميات'),
+        date: String(fd.get('date') || uiState.selectedDate)
+      };
+      if (editId) {
+        store.updateNote(editId, notePayload);
+        showToast('تم حفظ تعديلات الملاحظة ✅');
+      } else {
+        store.addNote(notePayload);
+        showToast('تمت إضافة الملاحظة ليومياتكِ ✨');
+      }
+      closeModal();
+    }
+  });
+
+  // Live text/range inputs that must NOT trigger full re-render (preserves focus)
+  document.addEventListener('input', (e) => {
+    if (e.target.id === 'notesSearchInput') {
+      uiState.notesQuery = e.target.value;
+      const box = document.getElementById('notesListContainer');
+      if (box) box.innerHTML = UI.renderNotesList(uiState);
+      return;
+    }
+    if (e.target.id === 'settingBgOverlay') {
+      const val = Number(e.target.value) || 62;
+      if (Backgrounds) Backgrounds.setOverlayStrength(val);
+      const lbl = document.getElementById('bgOverlayValue');
+      if (lbl) lbl.textContent = `${val}%`;
+      return;
     }
   });
 
   // Dynamic UI change listeners (Backup import, task reminder toggles, global notif switch)
   document.addEventListener('change', (e) => {
+    if (e.target.name === 'priority' && e.target.closest('.priority-selector-row')) {
+      const row = e.target.closest('.priority-selector-row');
+      row.querySelectorAll('.prio-radio-label').forEach((label) => {
+        label.classList.remove('checked-high', 'checked-medium', 'checked-low');
+      });
+      const activeLabel = e.target.closest('.prio-radio-label');
+      if (activeLabel) activeLabel.classList.add(`checked-${e.target.value}`);
+      return;
+    }
+    if (e.target.id === 'settingBgOverlay') {
+      store.updateSettings({ bgOverlayStrength: Number(e.target.value) || 62 });
+      applyBackgroundSettings();
+      return;
+    }
+    if (e.target.id === 'settingDailyBgEnabled') {
+      store.updateSettings({ dailyBgEnabled: e.target.checked });
+      applyBackgroundSettings();
+      if (e.target.checked && Backgrounds) Backgrounds.applyForDate(uiState.todayKey);
+      showToast(e.target.checked ? 'تم تفعيل خلفيات الطبيعة اليومية 🌄' : 'تم إخفاء صورة الخلفية — تم اعتماد التدرج الزجاجي الهادئ ✨');
+      return;
+    }
     if (e.target.id === 'taskRemEnabledCheckbox') {
       const box = document.getElementById('taskReminderFields');
       if (box) box.style.display = e.target.checked ? 'flex' : 'none';
@@ -685,6 +923,10 @@
     reader.onload = () => {
       try {
         store.importJSON(reader.result);
+        applyBackgroundSettings();
+        if (Backgrounds && store.getState().settings.dailyBgEnabled !== false) {
+          Backgrounds.applyForDate(uiState.todayKey);
+        }
         if (Notifs) Notifs.syncAllReminders();
         showToast('تمت استعادة النسخة الاحتياطية بنجاح 🎉');
       } catch (err) {
@@ -722,14 +964,19 @@
   // Smart Rollover check when returning to app or crossing midnight
   function checkDayRollover() {
     const nowKey = toDateKey(new Date());
-    if (nowKey !== uiState.todayKey) {
+    const dayChanged = nowKey !== uiState.todayKey;
+    if (dayChanged) {
       uiState.todayKey = nowKey;
       uiState.selectedDate = nowKey;
+      if (Backgrounds) Backgrounds.applyForDate(nowKey);
+      applyBackgroundSettings();
     }
     const moved = store.rolloverIncompleteTasks(nowKey);
     if (moved > 0) {
       showToast(`تم ترحيل ${moved} مهام غير مكتملة لليوم تلقائياً ⏳`);
       if (Notifs) Notifs.syncAllReminders();
+    } else if (dayChanged) {
+      render();
     }
   }
 
@@ -740,6 +987,10 @@
   // Bootstrap Persistence, Rollover & Native Notifications
   async function bootstrap() {
     await store.initPersistence();
+    if (Backgrounds) {
+      Backgrounds.init({ getSettings: () => store.getState().settings });
+      applyBackgroundSettings();
+    }
     const rolled = store.rolloverIncompleteTasks(uiState.todayKey);
     if (Notifs) {
       uiState.notifPermission = await Notifs.checkPermissions();

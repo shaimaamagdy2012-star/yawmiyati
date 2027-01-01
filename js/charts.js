@@ -6,7 +6,16 @@
 (function (global) {
   'use strict';
 
-  function renderRingSVG(pct, colorStart = '#10b981', colorEnd = '#06b6d4', size = 108) {
+  function esc(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function renderRingSVG(pct, colorStart = '#b06a30', colorEnd = '#e0a866', size = 108) {
     const clamped = Math.max(0, Math.min(100, pct));
     const r = 42;
     const circ = 2 * Math.PI * r;
@@ -37,7 +46,7 @@
   /**
    * Renders a responsive SVG area/bar trend chart for time-series data.
    */
-  function renderTrendChartSVG({ labels, values, color = '#10b981', color2 = '#06b6d4', unit = '' }) {
+  function renderTrendChartSVG({ labels, values, color = '#b06a30', color2 = '#e0a866', unit = '' }) {
     if (!labels || labels.length === 0) {
       return '<div class="empty-state">لا توجد بيانات للعرض</div>';
     }
@@ -93,14 +102,14 @@
       return `
         <g>
           <circle cx="${p.x}" cy="${p.y}" r="4.5" fill="${color}" stroke="#ffffff" stroke-width="2"/>
-          ${showValue ? `<text x="${p.x}" y="${Math.max(13, p.y - 10)}" text-anchor="middle" direction="ltr" font-size="11" font-weight="700" fill="currentColor" opacity="0.88">${p.v}${unit ? unit : ''}</text>` : ''}
-          <text x="${p.x}" y="${height - 10}" text-anchor="middle" font-size="11" font-weight="700" fill="currentColor" opacity="0.65">${p.label}</text>
+          ${showValue ? `<text x="${p.x}" y="${Math.max(13, p.y - 10)}" text-anchor="middle" direction="ltr" font-size="11" font-weight="700" fill="currentColor" opacity="0.88">${Number(p.v) || 0}${unit ? esc(unit) : ''}</text>` : ''}
+          <text x="${p.x}" y="${height - 10}" text-anchor="middle" font-size="11" font-weight="700" fill="currentColor" opacity="0.65">${esc(p.label)}</text>
         </g>
       `;
     }).join('');
 
     return `
-      <svg viewBox="0 0 ${width} ${height}" style="width: 100%; height: auto; overflow: visible; display: block;">
+      <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="الرسم البياني للاتجاه خلال الفترة" style="width: 100%; height: auto; overflow: visible; display: block;">
         <defs>
           <linearGradient id="${gradId}" x1="0%" y1="0%" x2="100%" y2="0%">
             <stop offset="0%" stop-color="${color}"/>
@@ -158,25 +167,25 @@
           <rect x="${xPrev}" y="${yPrev}" width="${barW}" height="${Math.max(3, pH)}" rx="6" fill="currentColor" fill-opacity="0.24"/>
           <text x="${xCurr + barW / 2}" y="${yCurr - 5}" text-anchor="middle" font-size="10" font-weight="800" fill="currentColor">${item.currentVal}</text>
           <text x="${xPrev + barW / 2}" y="${yPrev - 5}" text-anchor="middle" font-size="10" font-weight="700" fill="currentColor" opacity="0.6">${item.previousVal}</text>
-          <text x="${cx}" y="${height - 18}" text-anchor="middle" font-size="11" font-weight="700" fill="currentColor" opacity="0.85">${item.icon} ${shortName}</text>
+          <text x="${cx}" y="${height - 18}" text-anchor="middle" font-size="11" font-weight="700" fill="currentColor" opacity="0.85">${esc(item.icon)} ${esc(shortName)}</text>
         </g>
       `;
     }).join('');
 
     return `
-      <svg viewBox="0 0 ${width} ${height}" style="width: 100%; height: auto; display: block;">
+      <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="مقارنة الفترة الحالية بالفترة السابقة" style="width: 100%; height: auto; display: block;">
         <defs>
           <linearGradient id="${gradId}" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stop-color="#10b981"/>
-            <stop offset="100%" stop-color="#06b6d4"/>
+            <stop offset="0%" stop-color="#b06a30"/>
+            <stop offset="100%" stop-color="#dca46a"/>
           </linearGradient>
         </defs>
         <line x1="${padL}" y1="${padT + plotH}" x2="${width - padR}" y2="${padT + plotH}" stroke="currentColor" stroke-opacity="0.14"/>
         ${groups}
       </svg>
       <div class="chart-legend">
-        <span><span class="legend-dot" style="background: linear-gradient(135deg,#10b981,#06b6d4);"></span>${currLabel}</span>
-        <span><span class="legend-dot" style="background: currentColor; opacity: 0.3;"></span>${prevLabel}</span>
+        <span><span class="legend-dot" style="background: linear-gradient(135deg,#b06a30,#dca46a);"></span>${esc(currLabel)}</span>
+        <span><span class="legend-dot" style="background: currentColor; opacity: 0.3;"></span>${esc(prevLabel)}</span>
       </div>
     `;
   }

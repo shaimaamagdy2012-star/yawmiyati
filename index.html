@@ -2,13 +2,13 @@
 <html lang="ar" dir="rtl" data-theme="light-frosted">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>يوميّاتي | أهدافي ومصاريف وعبادات</title>
-  <meta name="description" content="تطبيق يومياتي لتسجيل ومتابعة المصاريف والرياضة والعبادات مع لوحة تحكم ومقارنات يومية وأسبوعية وشهرية وربع سنوية وسنوية" />
+  <meta name="description" content="تطبيق يومياتي لتسجيل ومتابعة المصاريف والرياضة والعبادات والمهام واليوميات مع لوحة تحكم ومقارنات يومية وأسبوعية وشهرية وربع سنوية وسنوية" />
 
   <!-- PWA & Mobile App Meta Tags (iOS & Android) -->
   <link rel="manifest" href="./manifest.webmanifest" />
-  <meta name="theme-color" content="#10b981" id="metaThemeColor" />
+  <meta name="theme-color" content="#efe2cf" id="metaThemeColor" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -17,15 +17,20 @@
   <link rel="icon" type="image/svg+xml" href="./assets/logo.svg" />
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png" />
 
-  <!-- Google Font (Cairo) with graceful offline system fallback -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-
+  <!-- Local Offline Arabic Font (Tajawal) -->
+  <link rel="stylesheet" href="./css/fonts.css" />
   <link rel="stylesheet" href="./css/styles.css" />
+  <link rel="stylesheet" href="./css/warm-glass.css" />
 </head>
 <body>
-  <!-- Ambient Animated Glass Background Orbs -->
+  <!-- Daily Nature Background (crossfading photo layers + warm readability scrim) -->
+  <div class="daily-bg" id="dailyBg" aria-hidden="true">
+    <div class="bg-photo" id="bgLayerA"></div>
+    <div class="bg-photo" id="bgLayerB"></div>
+    <div class="bg-scrim" id="bgScrim"></div>
+  </div>
+
+  <!-- Soft Warm Ambient Light Blooms (static, zero battery drain) -->
   <div class="ambient-bg" aria-hidden="true">
     <div class="orb orb-1"></div>
     <div class="orb orb-2"></div>
@@ -49,16 +54,16 @@
         </div>
 
         <div class="header-actions">
-          <button type="button" class="icon-btn glass-pill" id="btnInstallHeader" title="تثبيت التطبيق على الموبايل" style="display: none;">
+          <button type="button" class="icon-btn glass-pill" id="btnInstallHeader" title="تثبيت التطبيق على الموبايل" aria-label="تثبيت التطبيق على الموبايل" style="display: none;">
             <span class="btn-icon">📲</span>
             <span class="btn-label hide-sm">تثبيت</span>
           </button>
-          <button type="button" class="icon-btn glass-pill" id="btnThemeCycle" title="تغيير المود واللون">
-            <span class="btn-icon" id="themeCycleIcon">✨</span>
-            <span class="btn-label hide-sm" id="themeCycleLabel">المود</span>
+          <button type="button" class="icon-btn glass-pill" id="btnThemeCycle" title="تغيير المظهر بين فاتح وليلي وتلقائي">
+            <span class="btn-icon" id="themeCycleIcon" aria-hidden="true">☀️</span>
+            <span class="btn-label hide-sm" id="themeCycleLabel">فاتح</span>
           </button>
-          <button type="button" class="icon-btn glass-pill primary-glow" id="btnQuickAdd" title="تسجيل سريع">
-            <span class="btn-icon">＋</span>
+          <button type="button" class="icon-btn glass-pill primary-glow" id="btnQuickAdd" title="فتح التسجيل السريع" aria-label="تسجيل — فتح التسجيل السريع">
+            <span class="btn-icon" aria-hidden="true">＋</span>
             <span class="btn-label hide-sm">تسجيل</span>
           </button>
         </div>
@@ -68,12 +73,12 @@
       <div class="date-strip" id="dateStrip">
         <button type="button" class="date-nav-btn" id="btnPrevDay" title="اليوم السابق" aria-label="اليوم السابق">‹</button>
         <div class="date-center">
-          <button type="button" class="date-display-btn" id="btnDatePickerTrigger">
+          <button type="button" class="date-display-btn" id="btnDatePickerTrigger" tabindex="-1" aria-hidden="true">
             <span class="date-badge" id="selectedDateBadge">اليوم</span>
             <span class="date-human" id="selectedDateText">الجمعة، 11 ديسمبر</span>
-            <span class="calendar-ico">📅</span>
+            <span class="calendar-ico" aria-hidden="true">📅</span>
           </button>
-          <input type="date" id="nativeDateInput" class="sr-date-input" aria-label="اختر التاريخ" />
+          <input type="date" id="nativeDateInput" class="sr-date-input" aria-label="اختر التاريخ للعرض والتسجيل" />
         </div>
         <button type="button" class="date-nav-btn" id="btnNextDay" title="اليوم التالي" aria-label="اليوم التالي">›</button>
         <button type="button" class="today-jump-btn" id="btnJumpToday" style="display: none;">العودة لليوم</button>
@@ -85,30 +90,49 @@
       <!-- Views rendered dynamically by js/ui.js -->
     </main>
 
-    <!-- Bottom Floating Glass Navigation Bar -->
-    <nav class="bottom-nav" aria-label="التنقل الرئيسي">
-      <button type="button" class="nav-item active" data-tab="dashboard">
-        <span class="nav-icon">📊</span>
-        <span class="nav-text">الداشبورد</span>
+    <!-- Bottom Floating iPhone-style Glass Navigation Bar -->
+    <nav class="bottom-nav" id="bottomNav" aria-label="التنقل الرئيسي" style="--active-nav-index: 0;">
+      <span class="nav-glider" aria-hidden="true"></span>
+      <button type="button" class="nav-item active" data-tab="dashboard" aria-current="page" aria-label="الرئيسية">
+        <span class="nav-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9v11h13V9"/><path d="M9.5 20v-6h5v6"/></svg>
+        </span>
+        <span class="nav-text">الرئيسية</span>
       </button>
-      <button type="button" class="nav-item" data-tab="tasks">
-        <span class="nav-icon">✅</span>
+      <button type="button" class="nav-item" data-tab="tasks" aria-label="المهام">
+        <span class="nav-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.8-5"/></svg>
+        </span>
         <span class="nav-text">المهام</span>
       </button>
-      <button type="button" class="nav-item" data-tab="expenses">
-        <span class="nav-icon">💳</span>
+      <button type="button" class="nav-item" data-tab="notes" aria-label="اليوميات والملاحظات">
+        <span class="nav-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3h10A1.5 1.5 0 0 1 18 4.5v15a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5 19.5z"/><path d="M8.5 7.5h7M8.5 11h7M8.5 14.5h4.5"/></svg>
+        </span>
+        <span class="nav-text">اليوميات</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="expenses" aria-label="المصاريف">
+        <span class="nav-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="M16 6V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v1"/><circle cx="16.5" cy="13" r="1.2"/></svg>
+        </span>
         <span class="nav-text">المصاريف</span>
       </button>
-      <button type="button" class="nav-item" data-tab="sports">
-        <span class="nav-icon">🏋️‍♀️</span>
+      <button type="button" class="nav-item" data-tab="sports" aria-label="الرياضة">
+        <span class="nav-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 4 12 2.5-6h5"/></svg>
+        </span>
         <span class="nav-text">الرياضة</span>
       </button>
-      <button type="button" class="nav-item" data-tab="worship">
-        <span class="nav-icon">🕌</span>
+      <button type="button" class="nav-item" data-tab="worship" aria-label="العبادات">
+        <span class="nav-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/><path d="m17.5 4 .7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></svg>
+        </span>
         <span class="nav-text">العبادات</span>
       </button>
-      <button type="button" class="nav-item" data-tab="settings">
-        <span class="nav-icon">⚙️</span>
+      <button type="button" class="nav-item" data-tab="settings" aria-label="المزيد والإعدادات">
+        <span class="nav-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg>
+        </span>
         <span class="nav-text">المزيد</span>
       </button>
     </nav>
@@ -116,10 +140,10 @@
 
   <!-- Glass Modal Backdrop -->
   <div class="modal-backdrop" id="modalBackdrop" aria-hidden="true">
-    <div class="modal-sheet glass-card" id="modalSheet" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-sheet" id="modalSheet" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
       <div class="modal-header">
         <h2 class="modal-title" id="modalTitle">عنوان النافذة</h2>
-        <button type="button" class="modal-close" id="modalCloseBtn" aria-label="إغلاق">✕</button>
+        <button type="button" class="modal-close" id="modalCloseBtn" aria-label="إغلاق النافذة">✕</button>
       </div>
       <div class="modal-body" id="modalBody"></div>
     </div>
@@ -131,6 +155,7 @@
   <!-- Scripts -->
   <script src="./js/db.js"></script>
   <script src="./js/store.js"></script>
+  <script src="./js/backgrounds.js"></script>
   <script src="./js/notifications.js"></script>
   <script src="./js/analytics.js"></script>
   <script src="./js/charts.js"></script>

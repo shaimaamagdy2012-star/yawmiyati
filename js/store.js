@@ -18,33 +18,44 @@
   const THEMES = [
     {
       id: 'light-frosted',
-      name: 'صباح زجاجي',
-      mode: 'فاتح مبهج',
-      swatch: 'linear-gradient(135deg, #bae6fd, #a7f3d0, #fbcfe8)',
-      metaColor: '#10b981'
+      name: 'رمال الشامبين',
+      mode: 'فاتح بيج ورملي دافئ',
+      swatch: 'linear-gradient(135deg, #f8efe2, #e7c9a5 55%, #c98b52)',
+      metaColor: '#efe2cf'
     },
     {
       id: 'light-blossom',
-      name: 'نسيم الورد',
-      mode: 'فاتح دافئ',
-      swatch: 'linear-gradient(135deg, #fecdd3, #fde68a, #ddd6fe)',
-      metaColor: '#ec4899'
+      name: 'وردة الغروب',
+      mode: 'فاتح شامبين ووردي هادئ',
+      swatch: 'linear-gradient(135deg, #fcefe7, #f2cbb8 55%, #cf8764)',
+      metaColor: '#f5e6dc'
     },
     {
       id: 'dark-aurora',
-      name: 'شفق ليلي',
-      mode: 'غامق أنيق',
-      swatch: 'linear-gradient(135deg, #0f172a, #1e1b4b, #064e3b)',
-      metaColor: '#0f172a'
+      name: 'ليالي العنبر',
+      mode: 'ليلي بني وعنبري دافئ',
+      swatch: 'linear-gradient(135deg, #1b1410, #3e2c20 55%, #c4854b)',
+      metaColor: '#1c1612'
     },
     {
       id: 'dark-emerald',
-      name: 'زمرد الليل',
-      mode: 'غامق هادئ',
-      swatch: 'linear-gradient(135deg, #022c22, #064e3b, #0f172a)',
-      metaColor: '#022c22'
+      name: 'واحة الليل',
+      mode: 'ليلي أخضر ترابي هادئ',
+      swatch: 'linear-gradient(135deg, #121b17, #263c31 55%, #bfa06a)',
+      metaColor: '#141d19'
     }
   ];
+
+  const AUTO_THEME = {
+    id: 'auto',
+    name: 'تلقائي حسب الجهاز',
+    mode: 'يتبدّل فاتح / ليلي مع إعدادات جهازك',
+    swatch: 'linear-gradient(135deg, #f6ead8 0%, #e7c9a5 48%, #2c2119 52%, #5a4030 100%)',
+    metaColor: '#efe2cf'
+  };
+
+  const TASK_PRIORITIES = ['low', 'medium', 'high'];
+  const NOTE_TAGS = ['يوميات', 'أفكار', 'امتنان', 'أحلام', 'مهم'];
 
   function toDateKey(dateObj) {
     const d = dateObj instanceof Date ? dateObj : new Date(dateObj);
@@ -107,6 +118,7 @@
       dueDate,
       originalDueDate: raw.originalDueDate || dueDate,
       dueTime: raw.dueTime || '',
+      priority: TASK_PRIORITIES.includes(raw.priority) ? raw.priority : 'medium',
       completed: Boolean(raw.completed),
       completedAt: raw.completedAt || null,
       rolledOverCount: Number(raw.rolledOverCount) || 0,
@@ -123,6 +135,27 @@
         snoozedUntil: rem.snoozedUntil || null,
         notificationId: rem.notificationId || hashNotificationId(id)
       }
+    };
+  }
+
+  function normalizeNote(raw, fallbackDate) {
+    const todayKey = fallbackDate || toDateKey(new Date());
+    const now = Date.now();
+    const createdAt = Number(raw.createdAt) || now;
+    const createdDate = new Date(createdAt);
+    const createdTime = isNaN(createdDate.getTime())
+      ? `${String(new Date(now).getHours()).padStart(2, '0')}:${String(new Date(now).getMinutes()).padStart(2, '0')}`
+      : `${String(createdDate.getHours()).padStart(2, '0')}:${String(createdDate.getMinutes()).padStart(2, '0')}`;
+
+    return {
+      id: raw.id || uid('note'),
+      title: String(raw.title || '').trim(),
+      text: String(raw.text || raw.body || '').trim(),
+      tag: NOTE_TAGS.includes(raw.tag) ? raw.tag : 'يوميات',
+      date: raw.date || todayKey,
+      time: raw.time || createdTime,
+      createdAt,
+      updatedAt: Number(raw.updatedAt) || createdAt
     };
   }
 
@@ -398,14 +431,34 @@
         currency: 'ج.م',
         dailyExpenseBudget: 450,
         notificationSound: 'tone_calm',
-        notificationsEnabled: true
+        notificationsEnabled: true,
+        dailyBgEnabled: true,
+        bgOverlayStrength: 62
       },
       ...catalog,
       expenseEntries,
       sportLogs,
       worshipLogs,
       weeklyWorshipLogs,
-      tasks: sampleTasks
+      tasks: sampleTasks,
+      notes: [
+        normalizeNote({
+          id: 'note_sample_1',
+          title: 'بداية هادئة ليوم جديد',
+          text: 'خصصتِ وقتًا قصيرًا للمراجعة والتخطيط، وخطوة صغيرة اليوم أفضل من ألف نية مؤجلة.',
+          tag: 'يوميات',
+          date: todayKey,
+          createdAt: Date.now() - 3600000
+        }, todayKey),
+        normalizeNote({
+          id: 'note_sample_2',
+          title: 'أشياء تستحق الامتنان',
+          text: 'القهوة الصباحية، ضوء الشمس على النافذة، وفرصة جديدة لإنجاز ما أحب.',
+          tag: 'امتنان',
+          date: todayKey,
+          createdAt: Date.now() - 1800000
+        }, todayKey)
+      ]
     };
   }
 
@@ -421,14 +474,17 @@
         currency: 'ج.م',
         dailyExpenseBudget: 450,
         notificationSound: 'tone_calm',
-        notificationsEnabled: true
+        notificationsEnabled: true,
+        dailyBgEnabled: true,
+        bgOverlayStrength: 62
       },
       ...catalog,
       expenseEntries: [],
       sportLogs: {},
       worshipLogs: {},
       weeklyWorshipLogs: {},
-      tasks: []
+      tasks: [],
+      notes: []
     };
   }
 
@@ -442,8 +498,19 @@
       dailyExpenseBudget: 450,
       notificationSound: 'tone_calm',
       notificationsEnabled: true,
+      dailyBgEnabled: true,
+      bgOverlayStrength: 62,
       ...(parsed.settings || {})
     };
+
+    const validThemeIds = ['auto', ...THEMES.map((t) => t.id)];
+    if (!validThemeIds.includes(parsed.settings.theme)) {
+      parsed.settings.theme = 'light-frosted';
+      changed = true;
+    }
+    const overlayNum = Number(parsed.settings.bgOverlayStrength);
+    parsed.settings.bgOverlayStrength = isNaN(overlayNum) ? 62 : Math.max(25, Math.min(92, overlayNum));
+    parsed.settings.dailyBgEnabled = parsed.settings.dailyBgEnabled !== false;
 
     parsed.worshipItems = (parsed.worshipItems || []).map((w) => {
       if (!w.frequency) {
@@ -473,6 +540,13 @@
       changed = true;
     } else {
       parsed.tasks = parsed.tasks.map((t) => normalizeTask(t, todayKey));
+    }
+
+    if (!Array.isArray(parsed.notes)) {
+      parsed.notes = [];
+      changed = true;
+    } else {
+      parsed.notes = parsed.notes.map((n) => normalizeNote(n, todayKey));
     }
 
     if (!parsed.schemaVersion || parsed.schemaVersion < 2) {
@@ -551,7 +625,64 @@
 
     // Settings
     setTheme(themeId) {
-      this.state.settings.theme = themeId;
+      const valid = themeId === 'auto' || THEMES.some((t) => t.id === themeId);
+      this.state.settings.theme = valid ? themeId : 'light-frosted';
+      this.commit();
+    }
+
+    // Journal Notes & Diary CRUD
+    getNotes() {
+      return [...(this.state.notes || [])].sort((a, b) => {
+        if (a.date !== b.date) return b.date.localeCompare(a.date);
+        return (b.createdAt || 0) - (a.createdAt || 0);
+      });
+    }
+
+    getNotesForDate(dateKey) {
+      return this.getNotes().filter((n) => n.date === dateKey);
+    }
+
+    getNoteById(id) {
+      return (this.state.notes || []).find((n) => n.id === id) || null;
+    }
+
+    addNote(noteInput) {
+      if (!this.state.notes) this.state.notes = [];
+      const now = new Date();
+      const nowTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const note = normalizeNote({
+        ...noteInput,
+        id: uid('note'),
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        time: noteInput.time || nowTime
+      });
+      this.state.notes.push(note);
+      this.commit();
+      return note;
+    }
+
+    updateNote(id, updates) {
+      if (!this.state.notes) return null;
+      const idx = this.state.notes.findIndex((n) => n.id === id);
+      if (idx === -1) return null;
+      const current = this.state.notes[idx];
+      const merged = normalizeNote({
+        ...current,
+        ...updates,
+        id: current.id,
+        createdAt: current.createdAt,
+        time: updates.time || current.time,
+        updatedAt: Date.now()
+      });
+      this.state.notes[idx] = merged;
+      this.commit();
+      return merged;
+    }
+
+    deleteNote(id) {
+      if (!this.state.notes) return;
+      this.state.notes = this.state.notes.filter((n) => n.id !== id);
       this.commit();
     }
 
@@ -818,6 +949,7 @@
         dueDate: todayKey,
         originalDueDate: todayKey,
         dueTime: src.dueTime,
+        priority: src.priority || 'medium',
         completed: false,
         completedAt: null,
         rolledOverCount: 0,
@@ -901,12 +1033,16 @@
 
   global.YawmiyatiStore = {
     THEMES,
+    AUTO_THEME,
     NOTIFICATION_TONES,
+    NOTE_TAGS,
+    TASK_PRIORITIES,
     toDateKey,
     parseDateKey,
     addDays,
     getWeekKey,
     hashNotificationId,
+    normalizeNote,
     store: new Store()
   };
 })(window);

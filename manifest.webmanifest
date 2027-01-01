@@ -8,8 +8,8 @@
   "orientation": "portrait-primary",
   "dir": "rtl",
   "lang": "ar",
-  "background_color": "#0f172a",
-  "theme_color": "#10b981",
+  "background_color": "#efe2cf",
+  "theme_color": "#b9793e",
   "categories": ["lifestyle", "productivity", "health", "finance"],
   "icons": [
     {

@@ -5,7 +5,7 @@
 (function (global) {
   'use strict';
 
-  const { THEMES, NOTIFICATION_TONES, addDays, store } = global.YawmiyatiStore;
+  const { THEMES, AUTO_THEME, NOTE_TAGS, NOTIFICATION_TONES, addDays, parseDateKey, store } = global.YawmiyatiStore;
   const {
     PERIOD_META,
     formatShortDate,
@@ -52,6 +52,77 @@
       .replace(/'/g, '&#39;');
   }
 
+  const PRIORITY_META = {
+    high: { label: 'أولوية عالية', badge: 'مهمّة جدًا', cls: 'prio-high', rank: 0 },
+    medium: { label: 'أولوية عادية', badge: 'عادية', cls: 'prio-medium', rank: 1 },
+    low: { label: 'أولوية منخفضة', badge: 'هادئة', cls: 'prio-low', rank: 2 }
+  };
+
+  function prioInfo(p) {
+    return PRIORITY_META[p] || PRIORITY_META.medium;
+  }
+
+  const ICONS = {
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.8-5"/></svg>',
+    note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3h10A1.5 1.5 0 0 1 18 4.5v15a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5 19.5z"/><path d="M8.5 7.5h7M8.5 11h7M8.5 14.5h4.5"/></svg>',
+    wallet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="M16 6V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v1"/></svg>',
+    pulse: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 4 12 2.5-6h5"/></svg>',
+    star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/><circle cx="12" cy="12" r="4"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>',
+    cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="16" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg>'
+  };
+
+  const TAG_CLASS_MAP = {
+    'يوميات': '',
+    'امتنان': 'note-tag-emtanan',
+    'أفكار': 'note-tag-afkar',
+    'أحلام': 'note-tag-ahlam',
+    'مهم': 'note-tag-mohim'
+  };
+
+  function noteTagClass(tag) {
+    return TAG_CLASS_MAP[tag] || '';
+  }
+
+  function getHijriDateText(dateKey) {
+    try {
+      const d = parseDateKey(dateKey);
+      return new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura-nu-latn', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric'
+      }).format(d);
+    } catch (e) {
+      try {
+        return new Intl.DateTimeFormat('ar-SA-u-ca-islamic', { day: 'numeric', month: 'long', year: 'numeric' }).format(parseDateKey(dateKey));
+      } catch (err) {
+        return '';
+      }
+    }
+  }
+
+  function getDayParts(dateKey) {
+    const d = parseDateKey(dateKey);
+    const months = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+    const days = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+    return {
+      dayNum: d.getDate(),
+      monthName: months[d.getMonth()],
+      year: d.getFullYear(),
+      weekday: days[d.getDay()]
+    };
+  }
+
+  function getGreetingForNow() {
+    const h = new Date().getHours();
+    if (h >= 5 && h < 12) return { text: 'صباح النور والسكينة', emoji: '🌤️' };
+    if (h >= 12 && h < 17) return { text: 'نهاركِ جميل ومشرق', emoji: '☀️' };
+    if (h >= 17 && h < 21) return { text: 'مساء الهدوء والراحة', emoji: '🌅' };
+    return { text: 'ليلة طيبة ودافئة', emoji: '🌙' };
+  }
+
   function renderDeltaBadge(deltaPct, deltaDir, sentiment = 'neutral') {
     const arrow = deltaDir === 'up' ? '↑' : deltaDir === 'down' ? '↓' : '•';
     const sign = deltaPct > 0 ? '+' : '';
@@ -76,27 +147,27 @@
         ? comp.items
         : comp.items.filter((it) => it.section === compFilter);
 
-    // Trend series selector
+    // Trend series selector (warm amber / burnt orange / bronze palette)
     const trendConfigs = {
       worship: {
         label: 'الالتزام بالعبادات (%)',
         values: comp.series.worshipSeries,
-        color: '#10b981',
-        color2: '#06b6d4',
+        color: '#7a7c50',
+        color2: '#b5ad76',
         unit: '%'
       },
       sports: {
         label: 'النشاط الرياضي (دقيقة)',
         values: comp.series.sportSeries,
-        color: '#f97316',
-        color2: '#fb7185',
+        color: '#b9562f',
+        color2: '#e08b5f',
         unit: 'د'
       },
       expenses: {
         label: `إجمالي المصاريف (${currency})`,
         values: comp.series.expenseSeries,
-        color: '#6366f1',
-        color2: '#8b5cf6',
+        color: '#9c6432',
+        color2: '#d6a368',
         unit: ''
       }
     };
@@ -109,8 +180,8 @@
       snap.overallPct >= 80
         ? 'أداء رائع ومُبهج! استمري على هذا الإنجاز 🌟'
         : snap.overallPct >= 50
-          ? 'تقدّم جميل اليوم، باقي خطوات بسيطة وتحققي أهدافك ✨'
-          : 'بداية يوم جديدة، سجلي أول إنجاز لكِ الآن 🌱';
+          ? 'تقدّم جميل، باقي خطوات بسيطة وتحققي أهدافكِ ✨'
+          : 'بداية هادئة، سجلي أول إنجاز لكِ الآن 🌱';
 
     const expDeltaSentiment = comp.summary.expenses.delta.dir === 'down'
       ? 'good'
@@ -130,30 +201,243 @@
         ? 'bad'
         : 'neutral';
 
+    const dateParts = getDayParts(selectedDate);
+    const hijriText = getHijriDateText(selectedDate);
+    const greet = getGreetingForNow();
+    const bgMeta = global.YawmiyatiBackgrounds ? global.YawmiyatiBackgrounds.getCurrentMeta() : null;
+
+    const allTasks = store.getTasks();
+    const prioRank = (t) => prioInfo(t.priority).rank;
+    const sortByPrioAndTime = (a, b) => {
+      if (prioRank(a) !== prioRank(b)) return prioRank(a) - prioRank(b);
+      if (a.dueDate !== b.dueDate) return a.dueDate.localeCompare(b.dueDate);
+      return (a.dueTime || '99:99').localeCompare(b.dueTime || '99:99');
+    };
+
+    const dayTasksSorted = allTasks
+      .filter((t) => t.dueDate === selectedDate)
+      .sort((a, b) => (a.completed !== b.completed ? (a.completed ? 1 : -1) : sortByPrioAndTime(a, b)));
+
+    const overdueOrTodayPending = allTasks
+      .filter((t) => !t.completed && t.dueDate <= selectedDate)
+      .sort(sortByPrioAndTime);
+    const futurePending = allTasks
+      .filter((t) => !t.completed && t.dueDate > selectedDate)
+      .sort((a, b) => (a.dueDate !== b.dueDate ? a.dueDate.localeCompare(b.dueDate) : sortByPrioAndTime(a, b)));
+
+    const focusTask = overdueOrTodayPending[0] || futurePending[0] || null;
+    const focusIsToday = focusTask && focusTask.dueDate <= selectedDate;
+    const upcomingList = futurePending.slice(0, 4);
+
+    const allNotes = store.getNotes();
+    const todayNotesCount = allNotes.filter((n) => n.date === uiState.todayKey).length;
+    const recentNotes = allNotes.slice(0, 3);
+    const tasksLeftToday = Math.max(0, snap.tasksTotalCount - snap.tasksDoneCount);
+
     return `
-      <!-- Hero Daily Summary Card -->
-      <section class="glass-card hero-card">
-        <div class="hero-top">
-          <div class="hero-stats">
-            <span class="hero-kicker">🔥 سلسلة الالتزام: ${streak} يوم</span>
-            <h2 class="hero-headline">إنجاز ${selectedDate === uiState.todayKey ? 'اليوم' : formatFullArabicDate(selectedDate)}</h2>
-            <p class="hero-desc">${heroMsg}</p>
-          </div>
-          <div class="hero-ring-wrap">
-            <div class="ring-box">
-              ${renderRingSVG(snap.overallPct, '#10b981', '#06b6d4', 108)}
-              <div class="ring-center-label">
-                <span class="ring-pct">${snap.overallPct}%</span>
-                <span class="ring-sub">الإجمالي</span>
+      <!-- Welcome & Big Date Header (Account icon / logo + daily nature caption) -->
+      <section class="glass-card dash-hero">
+        <div class="dash-hero-top">
+          <div>
+            <span class="greeting-chip">${greet.emoji} ${greet.text}</span>
+            <div class="big-date-row">
+              <span class="big-day-num">${dateParts.dayNum}</span>
+              <div class="big-date-meta">
+                <div class="big-month-name">${dateParts.monthName} ${dateParts.year}</div>
+                <div class="big-weekday-line">
+                  ${dateParts.weekday}${selectedDate === uiState.todayKey ? ' • يومكِ الحالي' : selectedDate === addDays(uiState.todayKey, -1) ? ' • أمس' : ''}
+                </div>
               </div>
             </div>
+            ${hijriText ? `<span class="hijri-chip">🌙 ${esc(hijriText)}</span>` : ''}
+          </div>
+          <div class="avatar-ring" title="يوميّاتي — مساحتكِ الشخصية">
+            <div class="avatar-ring-inner">
+              <img src="./assets/logo.png" alt="شعار يوميّاتي" onerror="this.src='./assets/logo.svg'" />
+            </div>
+          </div>
+        </div>
+        ${bgMeta && state.settings.dailyBgEnabled !== false ? `
+          <div class="photo-caption-bar">
+            <span class="photo-caption-label">🖼️ خلفية اليوم: ${esc(bgMeta.label || 'طبيعة هادئة')}</span>
+            <button type="button" class="link-chip-btn" data-action="next-bg" title="تغيير خلفية اليوم لصورة أخرى">تغيير الصورة ✨</button>
+          </div>
+        ` : ''}
+      </section>
+
+      <!-- Quick Shortcuts (Add task / note / expense / sports) -->
+      <section class="quick-shortcuts" aria-label="اختصارات سريعة">
+        <button type="button" class="glass-card quick-shortcut-btn" data-action="quick-task" aria-label="إضافة مهمة جديدة">
+          <span class="quick-shortcut-icon qs-task">${ICONS.check}</span>
+          <span>مهمة جديدة</span>
+        </button>
+        <button type="button" class="glass-card quick-shortcut-btn" data-action="quick-note" aria-label="إضافة ملاحظة أو يومية جديدة">
+          <span class="quick-shortcut-icon qs-note">${ICONS.note}</span>
+          <span>ملاحظة</span>
+        </button>
+        <button type="button" class="glass-card quick-shortcut-btn" data-action="quick-exp" aria-label="تسجيل مصروف جديد">
+          <span class="quick-shortcut-icon qs-exp">${ICONS.wallet}</span>
+          <span>مصروف</span>
+        </button>
+        <button type="button" class="glass-card quick-shortcut-btn" data-action="quick-sport" aria-label="الانتقال لتسجيل الرياضة">
+          <span class="quick-shortcut-icon qs-sport">${ICONS.pulse}</span>
+          <span>الرياضة</span>
+        </button>
+      </section>
+
+      <!-- Bento Grid: Varied glossy cards with glanceable info -->
+      <section class="bento-grid" aria-label="ملخص اليوم">
+        <!-- Daily Progress Ring -->
+        <div class="glass-card bento-card bento-progress">
+          <div class="bento-head">
+            <h2 class="bento-title"><span class="bento-title-ico">${ICONS.spark}</span>تقدم اليوم</h2>
+          </div>
+          <div class="progress-card-body">
+            <div class="ring-box-lg">
+              ${renderRingSVG(snap.overallPct, '#b06a30', '#e6b87a', 112)}
+              <div class="ring-center-label">
+                <span class="ring-pct">${snap.overallPct}%</span>
+                <span class="ring-sub">إنجاز</span>
+              </div>
+            </div>
+            <span class="streak-pill">🔥 سلسلة ${streak} يوم</span>
+            <p class="hero-desc" style="font-size: 0.77rem; margin: 0;">${heroMsg}</p>
+          </div>
+        </div>
+
+        <!-- Daily Tasks Summary -->
+        <div class="glass-card bento-card bento-tasks-mini">
+          <div class="bento-head">
+            <h2 class="bento-title"><span class="bento-title-ico">${ICONS.check}</span>المهام اليومية</h2>
+            <button type="button" class="link-chip-btn" data-jump-tab="tasks" title="فتح قسم المهام">الكل ›</button>
+          </div>
+          <div class="mini-stats-row">
+            <div class="mini-stat-box">
+              <span class="mini-stat-num">${snap.tasksDoneCount}</span>
+              <span class="mini-stat-lbl">مكتملة</span>
+            </div>
+            <div class="mini-stat-box">
+              <span class="mini-stat-num">${tasksLeftToday}</span>
+              <span class="mini-stat-lbl">متبقية</span>
+            </div>
+            <div class="mini-stat-box">
+              <span class="mini-stat-num">${snap.tasksUpcomingCount}</span>
+              <span class="mini-stat-lbl">قادمة</span>
+            </div>
+          </div>
+          <div class="mini-list-stack">
+            ${dayTasksSorted.length === 0 ? `
+              <button type="button" class="mini-note-item" data-action="quick-task">
+                <div class="mini-note-excerpt">لا توجد مهام لهذا اليوم — اضغطي لإضافة مهمة جديدة ✨</div>
+              </button>
+            ` : dayTasksSorted.slice(0, 3).map((t) => `
+              <div class="mini-task-row">
+                <button type="button" class="mini-check-btn ${t.completed ? 'checked' : ''}" data-action="toggle-task" data-id="${esc(t.id)}" aria-label="${t.completed ? 'إرجاع المهمة لغير مكتملة' : 'تحديد المهمة كمكتملة'}: ${esc(t.title)}" title="${t.completed ? 'إلغاء الإنجاز' : 'إنجاز المهمة'}">${t.completed ? '✓' : ''}</button>
+                <span class="mini-task-title ${t.completed ? 'done' : ''}" title="${esc(t.title)}">${esc(t.title)}</span>
+                ${t.priority === 'high' && !t.completed ? '<span class="prio-dot" style="background:#c45a32;" title="أولوية عالية"></span>' : ''}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <!-- Focus: Top Priority Task / Next Upcoming Event -->
+        <div class="glass-card bento-card bento-focus">
+          <div class="bento-head">
+            <h2 class="bento-title">
+              <span class="bento-title-ico">${ICONS.star}</span>
+              ${focusTask ? (focusIsToday ? 'أهم مهمة الآن' : 'أقرب حدث / مهمة قادمة') : 'مساحة التركيز'}
+            </h2>
+            ${focusTask ? `<span class="task-prio-badge ${prioInfo(focusTask.priority).cls}"><span class="prio-dot"></span>${prioInfo(focusTask.priority).badge}</span>` : ''}
+          </div>
+          ${focusTask ? `
+            <div class="focus-card-inner">
+              <div class="focus-info">
+                <h3 class="focus-task-title">${esc(focusTask.title)}</h3>
+                <div class="task-meta-badges">
+                  <span class="task-badge">
+                    📅 ${focusIsToday && focusTask.dueDate < selectedDate ? 'مرحّلة من ' + formatShortDate(focusTask.dueDate) : formatShortDate(focusTask.dueDate)}
+                    ${focusTask.dueTime ? ' • ' + formatTimeString12(focusTask.dueTime) : ''}
+                  </span>
+                  ${focusTask.reminder && focusTask.reminder.enabled ? `<span class="task-badge reminder">🔔 ${formatTime12(focusTask.reminder.hour, focusTask.reminder.minute)} • ${REPEAT_LABELS[focusTask.reminder.repeat] || 'بدون تكرار'}</span>` : ''}
+                </div>
+                ${focusTask.notes ? `<p class="hero-desc" style="margin-top: 6px;">${esc(focusTask.notes)}</p>` : ''}
+              </div>
+              <div class="focus-actions">
+                <button type="button" class="btn btn-primary btn-sm" data-action="toggle-task" data-id="${esc(focusTask.id)}">✓ إنجاز المهمة</button>
+                <button type="button" class="btn btn-glass btn-sm" data-action="edit-task" data-id="${esc(focusTask.id)}" title="تعديل المهمة: ${esc(focusTask.title)}">✏️ تعديل</button>
+                ${focusTask.reminder && focusTask.reminder.enabled ? `<button type="button" class="btn btn-glass btn-sm" data-action="open-snooze" data-id="${esc(focusTask.id)}">⏰ تأجيل</button>` : ''}
+              </div>
+            </div>
+          ` : `
+            <div class="focus-card-inner">
+              <div class="focus-info">
+                <h3 class="focus-task-title" style="font-size: 1rem;">لا توجد مهام معلّقة — وقت مثالي للراحة أو تخطيط شيء جديد 🌿</h3>
+                <p class="hero-desc">أضيفي مهمة صغيرة تفرحكِ أو سجلي خواطر يومكِ في اليوميات.</p>
+              </div>
+              <div class="focus-actions">
+                <button type="button" class="btn btn-primary btn-sm" data-action="quick-task">＋ مهمة جديدة</button>
+                <button type="button" class="btn btn-glass btn-sm" data-action="quick-note">＋ ملاحظة</button>
+              </div>
+            </div>
+          `}
+        </div>
+
+        <!-- Notes & Diary Summary -->
+        <div class="glass-card bento-card bento-notes">
+          <div class="bento-head">
+            <h2 class="bento-title"><span class="bento-title-ico">${ICONS.note}</span>اليوميات والملاحظات</h2>
+            <div style="display:flex; gap:5px; flex-wrap:wrap;">
+              <button type="button" class="link-chip-btn" data-action="quick-note" title="كتابة ملاحظة جديدة">＋ ملاحظة</button>
+              <button type="button" class="link-chip-btn" data-jump-tab="notes" title="فتح قسم اليوميات">فتح اليوميات ›</button>
+            </div>
+          </div>
+          <div class="chip-row" style="gap: 6px;">
+            <span class="task-badge">📝 ${allNotes.length} ملاحظة محفوظة</span>
+            <span class="task-badge reminder">☀️ ${todayNotesCount} لليوم</span>
+          </div>
+          <div class="mini-list-stack">
+            ${recentNotes.length === 0 ? `
+              <button type="button" class="mini-note-item" data-action="quick-note">
+                <div class="mini-note-title">ابدئي صفحتكِ الأولى في اليوميات ✨</div>
+                <div class="mini-note-excerpt">اكتبي خواطركِ، أفكاركِ أو أشياء صغيرة تستحق الامتنان — تُحفظ لكِ دائمًا.</div>
+              </button>
+            ` : recentNotes.map((n) => `
+              <button type="button" class="mini-note-item" data-action="edit-note" data-id="${esc(n.id)}" title="فتح وتعديل الملاحظة: ${esc(n.title || 'بدون عنوان')}">
+                <div class="mini-note-title">${n.tag ? `<span style="color: var(--primary-strong);">#${esc(n.tag)}</span> ` : ''}${esc(n.title || 'خاطرة من يومي')}</div>
+                <div class="mini-note-excerpt">${esc(n.text)}</div>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+
+        <!-- Upcoming Tasks -->
+        <div class="glass-card bento-card bento-upcoming">
+          <div class="bento-head">
+            <h2 class="bento-title"><span class="bento-title-ico">${ICONS.clock}</span>المهام القادمة</h2>
+            <button type="button" class="link-chip-btn" data-action="go-upcoming-tasks" title="عرض كل المهام القادمة">عرض الكل ›</button>
+          </div>
+          <div class="mini-list-stack">
+            ${upcomingList.length === 0 ? `
+              <div class="mini-note-item" style="cursor: default;">
+                <div class="mini-note-excerpt">لا توجد مهام مستقبلية مجدولة بعد. خططي لأيامكِ القادمة بكل سهولة 🗓️</div>
+              </div>
+            ` : upcomingList.map((t) => `
+              <div class="upcoming-item">
+                <button type="button" class="mini-task-title" style="text-align:right; padding:0;" data-action="edit-task" data-id="${esc(t.id)}" title="تعديل: ${esc(t.title)}">${esc(t.title)}</button>
+                <span class="upcoming-date-chip">${formatShortDate(t.dueDate)}${t.dueTime ? ' • ' + formatTimeString12(t.dueTime) : ''}</span>
+              </div>
+            `).join('')}
           </div>
         </div>
       </section>
 
-      <!-- Three Pillar Daily Cards -->
+      <!-- Three Pillar Daily Cards (Expenses / Sports / Worship) -->
+      <div class="section-header-row" style="padding-inline: 2px;">
+        <h2 class="section-title">📊 تفاصيل ركائز يومكِ</h2>
+        <span class="comp-cat-tag">${selectedDate === uiState.todayKey ? 'إحصائيات اليوم الحيّة' : 'إحصائيات ' + formatShortDate(selectedDate)}</span>
+      </div>
       <section class="grid-3">
-        <div class="glass-card pillar-card" data-jump-tab="expenses">
+        <button type="button" class="glass-card pillar-card pillar-btn" data-jump-tab="expenses" title="فتح قسم المصاريف">
           <div class="pillar-head">
             <div class="pillar-title-group">
               <div class="pillar-icon-badge bg-exp">💳</div>
@@ -165,12 +449,12 @@
             <span class="pillar-metric">${snap.expenseTotal} <small>${esc(currency)}</small></span>
           </div>
           <div class="progress-track">
-            <div class="progress-fill" style="width:${expPctOfBudget}%; background: ${expOver ? 'linear-gradient(90deg,#f59e0b,#ef4444)' : 'linear-gradient(90deg,#6366f1,#8b5cf6)'};"></div>
+            <div class="progress-fill" style="width:${expPctOfBudget}%; background: ${expOver ? 'linear-gradient(90deg,#c3872c,#b9543e)' : 'linear-gradient(90deg,#9c6432,#d6a368)'};"></div>
           </div>
           <div class="pillar-sub">الميزانية اليومية: ${snap.budget} ${esc(currency)} ${expOver ? '⚠️ تجاوزتِ الحد' : '✅ ضمن الحد'}</div>
-        </div>
+        </button>
 
-        <div class="glass-card pillar-card" data-jump-tab="sports">
+        <button type="button" class="glass-card pillar-card pillar-btn" data-jump-tab="sports" title="فتح قسم الرياضة">
           <div class="pillar-head">
             <div class="pillar-title-group">
               <div class="pillar-icon-badge bg-sport">🏋️‍♀️</div>
@@ -182,12 +466,12 @@
             <span class="pillar-metric">${snap.sportMinutes} <small>دقيقة</small></span>
           </div>
           <div class="progress-track">
-            <div class="progress-fill" style="width:${snap.sportPct}%; background: linear-gradient(90deg,#f97316,#fb7185);"></div>
+            <div class="progress-fill" style="width:${snap.sportPct}%; background: linear-gradient(90deg,#b9562f,#e08b5f);"></div>
           </div>
-          <div class="pillar-sub">تقدم النشاط البدني اليوم: ${snap.sportPct}%</div>
-        </div>
+          <div class="pillar-sub">تقدم النشاط البدني: ${snap.sportPct}%</div>
+        </button>
 
-        <div class="glass-card pillar-card" data-jump-tab="worship">
+        <button type="button" class="glass-card pillar-card pillar-btn" data-jump-tab="worship" title="فتح قسم العبادات">
           <div class="pillar-head">
             <div class="pillar-title-group">
               <div class="pillar-icon-badge bg-worship">🕌</div>
@@ -199,40 +483,40 @@
             <span class="pillar-metric">${snap.worshipPct}%</span>
           </div>
           <div class="progress-track">
-            <div class="progress-fill" style="width:${snap.worshipPct}%; background: linear-gradient(90deg,#10b981,#06b6d4);"></div>
+            <div class="progress-fill" style="width:${snap.worshipPct}%; background: linear-gradient(90deg,#7a7c50,#b5ad76);"></div>
           </div>
           <div class="pillar-sub">يومي: ${snap.worshipDoneCount}/${snap.worshipTotal} • أسبوعي: ${snap.weeklyWorshipDoneCount}/${snap.weeklyWorshipTotal}</div>
-        </div>
+        </button>
       </section>
 
-      <!-- Tasks Quick Overview Strip -->
-      <section class="glass-card pillar-card" data-jump-tab="tasks">
+      <!-- Tasks Quick Overview Strip (kept from original dashboard) -->
+      <button type="button" class="glass-card pillar-card pillar-btn" data-jump-tab="tasks" title="فتح المهام اليومية والتذكيرات">
         <div class="pillar-head">
           <div class="pillar-title-group">
-            <div class="pillar-icon-badge" style="background: linear-gradient(135deg, #0ea5e9, #6366f1);">✅</div>
+            <div class="pillar-icon-badge" style="background: linear-gradient(135deg, #8f5d2c, #c58c4c);">✅</div>
             <div>
               <div class="pillar-name">المهام اليومية والتذكيرات</div>
-              <div class="pillar-sub">اليوم: ${snap.tasksDoneCount} من ${snap.tasksTotalCount} مكتملة • قادمة: ${snap.tasksUpcomingCount} • متبقية: ${snap.tasksPendingTotal}</div>
+              <div class="pillar-sub">اليوم: ${snap.tasksDoneCount} من ${snap.tasksTotalCount} مكتملة • قادمة: ${snap.tasksUpcomingCount} • متبقية إجمالًا: ${snap.tasksPendingTotal}</div>
             </div>
           </div>
           <span class="pillar-metric">${snap.tasksPct}%</span>
         </div>
         <div class="progress-track">
-          <div class="progress-fill" style="width:${snap.tasksPct}%; background: linear-gradient(90deg, #0ea5e9, #6366f1);"></div>
+          <div class="progress-fill" style="width:${snap.tasksPct}%; background: linear-gradient(90deg, #9c6432, #d6a368);"></div>
         </div>
-      </section>
+      </button>
 
       <!-- Multi-Period Analytics & Comparisons Header -->
       <section class="glass-card card-pad">
         <div class="section-header-row" style="margin-bottom: 12px;">
-          <h3 class="section-title">📈 التقارير والمقارنات الدورية</h3>
+          <h2 class="section-title">📈 التقارير والمقارنات الدورية</h2>
           <span class="comp-cat-tag">${esc(comp.rangeLabel)}</span>
         </div>
 
         <!-- Period Selector (Daily / Weekly / Monthly / Quarterly / Yearly) -->
-        <div class="segmented-bar" role="tablist" aria-label="الفترة الزمنية">
+        <div class="segmented-bar" role="group" aria-label="الفترة الزمنية">
           ${Object.values(PERIOD_META).map((p) => `
-            <button type="button" class="seg-btn ${activePeriod === p.id ? 'active' : ''}" data-period="${p.id}">
+            <button type="button" class="seg-btn ${activePeriod === p.id ? 'active' : ''}" data-period="${p.id}" aria-pressed="${activePeriod === p.id}">
               ${p.label}
             </button>
           `).join('')}
@@ -293,7 +577,7 @@
       <!-- Item-by-Item Period Comparison -->
       <section class="glass-card card-pad">
         <div class="section-header-row" style="margin-bottom: 12px;">
-          <h3 class="section-title">⚖️ مقارنة تفصيلية بنداً ببند (${comp.meta.currName} مقابل ${comp.meta.prevName})</h3>
+          <h2 class="section-title">⚖️ مقارنة تفصيلية بنداً ببند (${comp.meta.currName} مقابل ${comp.meta.prevName})</h2>
         </div>
 
         <div class="chip-row" style="margin-bottom: 14px;">
@@ -318,10 +602,10 @@
             const prevWidth = Math.round((it.previousVal / maxBar) * 100);
             const barGrad =
               it.section === 'expenses'
-                ? 'linear-gradient(90deg,#6366f1,#8b5cf6)'
+                ? 'linear-gradient(90deg,#9c6432,#d6a368)'
                 : it.section === 'sports'
-                  ? 'linear-gradient(90deg,#f97316,#fb7185)'
-                  : 'linear-gradient(90deg,#10b981,#06b6d4)';
+                  ? 'linear-gradient(90deg,#b9562f,#e08b5f)'
+                  : 'linear-gradient(90deg,#7a7c50,#b5ad76)';
 
             return `
               <div class="glass-subcard comp-item">
@@ -396,7 +680,7 @@
           </div>
         </div>
         <div class="progress-track" style="margin-top: 12px;">
-          <div class="progress-fill" style="width:${pct}%; background:${remaining < 0 ? 'linear-gradient(90deg,#f59e0b,#ef4444)' : 'linear-gradient(90deg,#6366f1,#8b5cf6)'};"></div>
+          <div class="progress-fill" style="width:${pct}%; background:${remaining < 0 ? 'linear-gradient(90deg,#c3872c,#b9543e)' : 'linear-gradient(90deg,#9c6432,#d6a368)'};"></div>
         </div>
       </section>
 
@@ -425,8 +709,8 @@
                 </div>
                 <div style="display:flex; align-items:center; gap:8px;">
                   <span class="expense-amount">${Number(e.amount).toLocaleString('en-US')} ${esc(currency)}</span>
-                  <button type="button" class="icon-action-btn" title="تعديل" data-action="edit-expense" data-id="${esc(e.id)}">✏️</button>
-                  <button type="button" class="icon-action-btn" title="حذف" data-action="delete-expense" data-id="${esc(e.id)}">🗑️</button>
+                  <button type="button" class="icon-action-btn" title="تعديل" aria-label="تعديل المصروف: ${esc(e.note || cat.name)}" data-action="edit-expense" data-id="${esc(e.id)}">✏️</button>
+                  <button type="button" class="icon-action-btn" title="حذف" aria-label="حذف المصروف: ${esc(e.note || cat.name)}" data-action="delete-expense" data-id="${esc(e.id)}">🗑️</button>
                 </div>
               </div>
             `;
@@ -456,13 +740,13 @@
                     </div>
                   </div>
                   <div class="goal-controls">
-                    <button type="button" class="icon-action-btn" title="إضافة مصروف سريع" data-action="add-expense-cat" data-cat-id="${esc(cat.id)}">＋</button>
-                    <button type="button" class="icon-action-btn" title="تعديل البند" data-action="edit-exp-cat" data-id="${esc(cat.id)}">✏️</button>
-                    <button type="button" class="icon-action-btn" title="حذف البند" data-action="delete-exp-cat" data-id="${esc(cat.id)}">🗑️</button>
+                    <button type="button" class="icon-action-btn" title="إضافة مصروف سريع" aria-label="إضافة مصروف سريع في ${esc(cat.name)}" data-action="add-expense-cat" data-cat-id="${esc(cat.id)}">＋</button>
+                    <button type="button" class="icon-action-btn" title="تعديل البند" aria-label="تعديل البند: ${esc(cat.name)}" data-action="edit-exp-cat" data-id="${esc(cat.id)}">✏️</button>
+                    <button type="button" class="icon-action-btn" title="حذف البند" aria-label="حذف البند: ${esc(cat.name)}" data-action="delete-exp-cat" data-id="${esc(cat.id)}">🗑️</button>
                   </div>
                 </div>
                 <div class="progress-track">
-                  <div class="progress-fill" style="width:${catPct}%; background: linear-gradient(90deg,#6366f1,#8b5cf6);"></div>
+                  <div class="progress-fill" style="width:${catPct}%; background: linear-gradient(90deg,#9c6432,#d6a368);"></div>
                 </div>
               </div>
             `;
@@ -489,7 +773,7 @@
           <button type="button" class="btn btn-primary" data-action="add-sport-item">＋ إضافة رياضة جديدة</button>
         </div>
         <div class="progress-track" style="margin-top: 12px;">
-          <div class="progress-fill" style="width:${snap.sportPct}%; background: linear-gradient(90deg,#f97316,#fb7185);"></div>
+          <div class="progress-fill" style="width:${snap.sportPct}%; background: linear-gradient(90deg,#b9562f,#e08b5f);"></div>
         </div>
       </section>
 
@@ -519,7 +803,8 @@
                       class="goal-check-btn ${isDone ? 'sport-checked' : ''}"
                       data-action="toggle-sport"
                       data-id="${esc(sp.id)}"
-                      title="تحديد كمكتمل">
+                      title="تحديد كمكتمل"
+                      aria-label="تحديد ${esc(sp.name)} كمكتمل">
                       ${isDone ? '✓' : ''}
                     </button>
                     <span class="comp-emoji">${esc(sp.icon)}</span>
@@ -534,17 +819,17 @@
 
                   <div class="goal-controls">
                     <div class="stepper">
-                      <button type="button" class="stepper-btn" data-action="step-sport" data-id="${esc(sp.id)}" data-delta="-5">−</button>
+                      <button type="button" class="stepper-btn" data-action="step-sport" data-id="${esc(sp.id)}" data-delta="-5" aria-label="إنقاص ${esc(sp.name)} 5">−</button>
                       <span class="stepper-val">${val}</span>
-                      <button type="button" class="stepper-btn" data-action="step-sport" data-id="${esc(sp.id)}" data-delta="5">+</button>
+                      <button type="button" class="stepper-btn" data-action="step-sport" data-id="${esc(sp.id)}" data-delta="5" aria-label="زيادة ${esc(sp.name)} 5">+</button>
                     </div>
-                    <button type="button" class="icon-action-btn" title="تسجيل تفاصيل الجلسة" data-action="log-sport-modal" data-id="${esc(sp.id)}">📝</button>
-                    <button type="button" class="icon-action-btn" title="تعديل البند" data-action="edit-sport-item" data-id="${esc(sp.id)}">✏️</button>
-                    <button type="button" class="icon-action-btn" title="حذف البند" data-action="delete-sport-item" data-id="${esc(sp.id)}">🗑️</button>
+                    <button type="button" class="icon-action-btn" title="تسجيل تفاصيل الجلسة" aria-label="تسجيل تفاصيل جلسة ${esc(sp.name)}" data-action="log-sport-modal" data-id="${esc(sp.id)}">📝</button>
+                    <button type="button" class="icon-action-btn" title="تعديل البند" aria-label="تعديل ${esc(sp.name)}" data-action="edit-sport-item" data-id="${esc(sp.id)}">✏️</button>
+                    <button type="button" class="icon-action-btn" title="حذف البند" aria-label="حذف ${esc(sp.name)}" data-action="delete-sport-item" data-id="${esc(sp.id)}">🗑️</button>
                   </div>
                 </div>
                 <div class="progress-track">
-                  <div class="progress-fill" style="width:${pct}%; background: linear-gradient(90deg,#f97316,#fb7185);"></div>
+                  <div class="progress-fill" style="width:${pct}%; background: linear-gradient(90deg,#b9562f,#e08b5f);"></div>
                 </div>
               </div>
             `;
@@ -579,7 +864,8 @@
                 class="goal-check-btn ${isDone ? 'checked' : ''}"
                 data-action="toggle-worship"
                 data-id="${esc(wr.id)}"
-                title="تحديد كمكتمل">
+                title="تحديد كمكتمل"
+                aria-label="تحديد ${esc(wr.name)} كمكتمل">
                 ${isDone ? '✓' : ''}
               </button>
               <span class="comp-emoji">${esc(wr.icon)}</span>
@@ -596,18 +882,18 @@
             <div class="goal-controls">
               ${wr.mode === 'numeric' ? `
                 <div class="stepper">
-                  <button type="button" class="stepper-btn" data-action="step-worship" data-id="${esc(wr.id)}" data-delta="-1">−</button>
+                  <button type="button" class="stepper-btn" data-action="step-worship" data-id="${esc(wr.id)}" data-delta="-1" aria-label="إنقاص ${esc(wr.name)}">−</button>
                   <span class="stepper-val">${val}</span>
-                  <button type="button" class="stepper-btn" data-action="step-worship" data-id="${esc(wr.id)}" data-delta="1">+</button>
+                  <button type="button" class="stepper-btn" data-action="step-worship" data-id="${esc(wr.id)}" data-delta="1" aria-label="زيادة ${esc(wr.name)}">+</button>
                 </div>
               ` : ''}
-              <button type="button" class="icon-action-btn" title="تعديل البند" data-action="edit-worship-item" data-id="${esc(wr.id)}">✏️</button>
-              <button type="button" class="icon-action-btn" title="حذف البند" data-action="delete-worship-item" data-id="${esc(wr.id)}">🗑️</button>
+              <button type="button" class="icon-action-btn" title="تعديل البند" aria-label="تعديل ${esc(wr.name)}" data-action="edit-worship-item" data-id="${esc(wr.id)}">✏️</button>
+              <button type="button" class="icon-action-btn" title="حذف البند" aria-label="حذف ${esc(wr.name)}" data-action="delete-worship-item" data-id="${esc(wr.id)}">🗑️</button>
             </div>
           </div>
           ${wr.mode === 'numeric' ? `
             <div class="progress-track">
-              <div class="progress-fill" style="width:${pct}%; background: linear-gradient(90deg,#10b981,#06b6d4);"></div>
+              <div class="progress-fill" style="width:${pct}%; background: linear-gradient(90deg,#7a7c50,#b5ad76);"></div>
             </div>
           ` : ''}
         </div>
@@ -639,7 +925,7 @@
           </div>
         </div>
         <div class="progress-track" style="margin-top: 12px;">
-          <div class="progress-fill" style="width:${snap.worshipPct}%; background: linear-gradient(90deg,#10b981,#06b6d4);"></div>
+          <div class="progress-fill" style="width:${snap.worshipPct}%; background: linear-gradient(90deg,#7a7c50,#b5ad76);"></div>
         </div>
       </section>
 
@@ -664,7 +950,7 @@
           <button type="button" class="btn btn-glass btn-sm" data-action="add-worship-item" data-freq="weekly">＋ إضافة أسبوعي</button>
         </div>
         <div class="progress-track" style="margin-bottom: 12px;">
-          <div class="progress-fill" style="width:${snap.weeklyWorshipPct}%; background: linear-gradient(90deg,#06b6d4,#6366f1);"></div>
+          <div class="progress-fill" style="width:${snap.weeklyWorshipPct}%; background: linear-gradient(90deg,#8a8b58,#b9a26b);"></div>
         </div>
         <div class="comparison-list">
           ${renderWorshipCardList(weeklyItems, selectedDate, true)}
@@ -676,6 +962,7 @@
   function renderTasks(uiState) {
     const state = store.getState();
     const { selectedDate, todayKey, taskFilter, notifPermission } = uiState;
+    const priorityFilter = uiState.taskPriorityFilter || 'all';
     const allTasks = store.getTasks();
     const snap = getDailySnapshot(state, selectedDate);
 
@@ -689,9 +976,15 @@
     else if (taskFilter === 'pending') list = pendingTasks;
     else if (taskFilter === 'completed') list = completedTasks;
 
-    // Sort: incomplete first, then by time / createdAt
+    if (priorityFilter !== 'all') {
+      list = list.filter((t) => (t.priority || 'medium') === priorityFilter);
+    }
+
+    // Sort: incomplete first, then priority (high -> medium -> low), then date / time
     list = [...list].sort((a, b) => {
       if (a.completed !== b.completed) return a.completed ? 1 : -1;
+      const prDiff = prioInfo(a.priority).rank - prioInfo(b.priority).rank;
+      if (prDiff !== 0) return prDiff;
       if (a.dueDate !== b.dueDate) return a.dueDate.localeCompare(b.dueDate);
       return (a.dueTime || '99:99').localeCompare(b.dueTime || '99:99');
     });
@@ -711,7 +1004,7 @@
           <button type="button" class="btn btn-primary" data-action="add-task">＋ مهمة جديدة</button>
         </div>
         <div class="progress-track" style="margin-top: 12px;">
-          <div class="progress-fill" style="width:${snap.tasksPct}%; background: linear-gradient(90deg,#0ea5e9,#6366f1);"></div>
+          <div class="progress-fill" style="width:${snap.tasksPct}%; background: linear-gradient(90deg,#9c6432,#d6a368);"></div>
         </div>
       </section>
 
@@ -729,23 +1022,31 @@
         </div>
       ` : ''}
 
-      <!-- Filter Chips -->
+      <!-- Filter Chips (Status + Priority) -->
       <section class="glass-card card-pad">
-        <div class="chip-row" style="margin-bottom: 14px;">
-          <button type="button" class="filter-chip ${taskFilter === 'today' ? 'active' : ''}" data-task-filter="today">📅 اليوم (${todayTasks.length})</button>
-          <button type="button" class="filter-chip ${taskFilter === 'upcoming' ? 'active' : ''}" data-task-filter="upcoming">🗓️ القادمة (${upcomingTasks.length})</button>
-          <button type="button" class="filter-chip ${taskFilter === 'pending' ? 'active' : ''}" data-task-filter="pending">⏳ غير المكتملة (${pendingTasks.length})</button>
-          <button type="button" class="filter-chip ${taskFilter === 'completed' ? 'active' : ''}" data-task-filter="completed">✔️ المكتملة (${completedTasks.length})</button>
+        <div class="chip-row" style="margin-bottom: 10px;">
+          <button type="button" class="filter-chip ${taskFilter === 'today' ? 'active' : ''}" data-task-filter="today" aria-pressed="${taskFilter === 'today'}">📅 اليوم (${todayTasks.length})</button>
+          <button type="button" class="filter-chip ${taskFilter === 'upcoming' ? 'active' : ''}" data-task-filter="upcoming" aria-pressed="${taskFilter === 'upcoming'}">🗓️ القادمة (${upcomingTasks.length})</button>
+          <button type="button" class="filter-chip ${taskFilter === 'pending' ? 'active' : ''}" data-task-filter="pending" aria-pressed="${taskFilter === 'pending'}">⏳ غير المكتملة (${pendingTasks.length})</button>
+          <button type="button" class="filter-chip ${taskFilter === 'completed' ? 'active' : ''}" data-task-filter="completed" aria-pressed="${taskFilter === 'completed'}">✔️ المكتملة (${completedTasks.length})</button>
+        </div>
+        <div class="chip-row" style="margin-bottom: 14px; gap: 6px;" role="group" aria-label="تصفية حسب الأولوية">
+          <span class="comp-cat-tag" style="margin-inline-end: 2px;">الأولوية:</span>
+          <button type="button" class="filter-chip ${priorityFilter === 'all' ? 'active' : ''}" data-prio-filter="all" aria-pressed="${priorityFilter === 'all'}">الكل</button>
+          <button type="button" class="filter-chip ${priorityFilter === 'high' ? 'active' : ''}" data-prio-filter="high" aria-pressed="${priorityFilter === 'high'}">🔴 عالية</button>
+          <button type="button" class="filter-chip ${priorityFilter === 'medium' ? 'active' : ''}" data-prio-filter="medium" aria-pressed="${priorityFilter === 'medium'}">🟡 عادية</button>
+          <button type="button" class="filter-chip ${priorityFilter === 'low' ? 'active' : ''}" data-prio-filter="low" aria-pressed="${priorityFilter === 'low'}">⚪ منخفضة</button>
         </div>
 
         <div class="comparison-list">
           ${list.length === 0 ? `
             <div class="empty-state">
               <span class="empty-ico">✅</span>
-              لا توجد مهام في هذا القسم حالياً.<br/>اضغطي على <strong>"＋ مهمة جديدة"</strong> لإضافة مهمة وتفعيل التذكير.
+              لا توجد مهام تطابق هذا التصفية حالياً.<br/>اضغطي على <strong>"＋ مهمة جديدة"</strong> لإضافة مهمة وتفعيل التذكير.
             </div>
           ` : list.map((t) => {
             const rem = t.reminder || {};
+            const pr = prioInfo(t.priority);
             const isRolled = !t.completed && t.rolledOverCount > 0 && t.originalDueDate && t.originalDueDate !== t.dueDate;
             const hasActiveSnooze = rem.snoozedUntil && rem.snoozedUntil > Date.now();
             const snoozeTimeStr = hasActiveSnooze
@@ -753,20 +1054,22 @@
               : '';
 
             return `
-              <div class="glass-subcard task-card ${t.completed ? 'completed' : ''}">
+              <div class="glass-card task-card priority-${esc(t.priority || 'medium')} ${t.completed ? 'completed' : ''}">
                 <div class="goal-main-row">
                   <div class="goal-left">
                     <button type="button"
                       class="goal-check-btn ${t.completed ? 'checked' : ''}"
                       data-action="toggle-task"
                       data-id="${esc(t.id)}"
-                      title="${t.completed ? 'إرجاع لغير مكتملة' : 'تحديد كمكتملة'}">
+                      title="${t.completed ? 'إرجاع لغير مكتملة' : 'تحديد كمكتملة'}"
+                      aria-label="${t.completed ? 'إرجاع لغير مكتملة' : 'تحديد كمكتملة'}: ${esc(t.title)}">
                       ${t.completed ? '✓' : ''}
                     </button>
                     <div class="goal-info">
-                      <h4 class="goal-title task-title-text">${esc(t.title)}</h4>
+                      <h3 class="goal-title task-title-text">${esc(t.title)}</h3>
                       ${t.notes ? `<div class="goal-meta">${esc(t.notes)}</div>` : ''}
                       <div class="task-meta-badges">
+                        <span class="task-prio-badge ${pr.cls}"><span class="prio-dot"></span>${pr.label}</span>
                         <span class="task-badge">📅 ${formatShortDate(t.dueDate)}${t.dueTime ? ` • ${formatTimeString12(t.dueTime)}` : ''}</span>
                         ${isRolled ? `<span class="task-badge rollover">⏳ مرحّلة من ${formatShortDate(t.originalDueDate)}</span>` : ''}
                         ${rem.enabled ? `
@@ -791,11 +1094,11 @@
                         ${rem.repeatActive ? '⏸️ إيقاف التكرار' : '▶️ تفعيل التكرار'}
                       </button>
                     ` : ''}
-                    <button type="button" class="btn btn-glass btn-sm" data-action="duplicate-task" data-id="${esc(t.id)}">📋 تكرار المهمة</button>
+                    <button type="button" class="btn btn-glass btn-sm" data-action="duplicate-task" data-id="${esc(t.id)}" title="نسخ المهمة ${esc(t.title)} كمهمة جديدة بتاريخ اليوم">📋 نسخ المهمة</button>
                   </div>
                   <div style="display:flex; gap:6px;">
-                    <button type="button" class="icon-action-btn" title="تعديل المهمة" data-action="edit-task" data-id="${esc(t.id)}">✏️</button>
-                    <button type="button" class="icon-action-btn" title="حذف المهمة" data-action="delete-task" data-id="${esc(t.id)}">🗑️</button>
+                    <button type="button" class="icon-action-btn" title="تعديل المهمة" aria-label="تعديل المهمة: ${esc(t.title)}" data-action="edit-task" data-id="${esc(t.id)}">✏️</button>
+                    <button type="button" class="icon-action-btn" title="حذف المهمة" aria-label="حذف المهمة: ${esc(t.title)}" data-action="delete-task" data-id="${esc(t.id)}">🗑️</button>
                   </div>
                 </div>
               </div>
@@ -803,6 +1106,153 @@
           }).join('')}
         </div>
       </section>
+    `;
+  }
+
+  function renderNotes(uiState) {
+    const allNotes = store.getNotes();
+    const filterMode = uiState.notesFilter || 'all';
+    const selectedCount = allNotes.filter((n) => n.date === uiState.selectedDate).length;
+
+    return `
+      <!-- Diary & Notes Intro -->
+      <section class="glass-card card-pad note-composer">
+        <div class="action-bar">
+          <div>
+            <span class="comp-cat-tag">📔 مساحتكِ الخاصة للكتابة والخواطر</span>
+            <h2 class="hero-headline" style="margin-top: 4px;">اليوميات والملاحظات</h2>
+            <p class="hero-desc">اكتبي تفاصيل يومكِ، أفكاركِ، أو لحظات الامتنان — كلها محفوظة لكِ على جهازكِ بخصوصية تامة 🤍</p>
+          </div>
+          <button type="button" class="btn btn-primary" data-action="add-note">＋ ملاحظة جديدة</button>
+        </div>
+
+        <form id="noteComposerForm" class="form-stack" style="margin-top: 14px;">
+          <div class="grid-2" style="gap: 10px;">
+            <div class="form-group">
+              <label class="form-label" for="composerNoteTitle">العنوان (اختياري)</label>
+              <input type="text" id="composerNoteTitle" name="title" class="form-input" placeholder="مثال: يوم جميل على البحر / فكرة مشروع" maxlength="120" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="composerNoteTag">التصنيف</label>
+              <select id="composerNoteTag" name="tag" class="form-select">
+                ${NOTE_TAGS.map((tg) => `<option value="${esc(tg)}">${esc(tg)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="composerNoteDate">تاريخ اليومية</label>
+            <input type="date" id="composerNoteDate" name="date" class="form-input" value="${esc(uiState.selectedDate)}" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="composerNoteText">اكتبي هنا…</label>
+            <textarea id="composerNoteText" name="text" class="form-input note-textarea" rows="4" placeholder="أحاسيسكِ، خطواتكِ اليوم، حلم جديد، أو شيء يستحق التذكّر… ✨" required></textarea>
+          </div>
+          <div class="action-bar">
+            <span class="comp-cat-tag">تُحفظ النصوص تلقائيًا في قاعدة بياناتكِ وتدخل في النسخ الاحتياطي</span>
+            <button type="submit" class="btn btn-primary">حفظ في اليوميات ✨</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Notes Filter, Search & List -->
+      <section class="glass-card card-pad">
+        <div class="action-bar" style="margin-bottom: 12px;">
+          <div class="chip-row" role="group" aria-label="تصفية الملاحظات">
+            <button type="button" class="filter-chip ${filterMode === 'all' ? 'active' : ''}" data-notes-filter="all" aria-pressed="${filterMode === 'all'}">📚 الكل (${allNotes.length})</button>
+            <button type="button" class="filter-chip ${filterMode === 'selected' ? 'active' : ''}" data-notes-filter="selected" aria-pressed="${filterMode === 'selected'}">📅 التاريخ المحدد (${selectedCount})</button>
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom: 14px;">
+          <label class="sr-only" for="notesSearchInput">البحث في الملاحظات واليوميات</label>
+          <input type="search" id="notesSearchInput" class="form-input" value="${esc(uiState.notesQuery || '')}" placeholder="🔍 ابحثي في ملاحظاتكِ (بالعنوان أو النص أو التصنيف)…" autocomplete="off" />
+        </div>
+        <div id="notesListContainer">
+          ${renderNotesList(uiState)}
+        </div>
+      </section>
+    `;
+  }
+
+  function renderNotesList(uiState) {
+    const filterMode = uiState.notesFilter || 'all';
+    const query = String(uiState.notesQuery || '').trim().toLowerCase();
+
+    let notes = store.getNotes();
+    if (filterMode === 'selected') {
+      notes = notes.filter((n) => n.date === uiState.selectedDate);
+    }
+    if (query) {
+      notes = notes.filter((n) =>
+        (n.title || '').toLowerCase().includes(query) ||
+        (n.text || '').toLowerCase().includes(query) ||
+        (n.tag || '').toLowerCase().includes(query)
+      );
+    }
+
+    if (!notes.length) {
+      const isFiltered = filterMode !== 'all' || Boolean(query);
+      return `
+        <div class="empty-state">
+          <span class="empty-ico">📖</span>
+          ${isFiltered ? 'لا توجد ملاحظات مطابقة للتصفية أو البحث الحالي.' : 'صفحاتكِ لسه فاضية… ابدئي بأول سطر يعبّر عن يومكِ ✨'}
+        </div>
+      `;
+    }
+
+    return `
+      <div class="notes-grid">
+        ${notes.map((n) => `
+          <article class="glass-card note-card">
+            <div class="note-card-head">
+              <div style="min-width:0; flex:1;">
+                <h3 class="note-title">${esc(n.title || 'خاطرة من يومي')}</h3>
+                <div class="note-date-line" style="margin-top: 3px;">
+                  ${formatFullArabicDate(n.date)}${n.time ? ` • ${esc(n.time)}` : ''}
+                </div>
+              </div>
+              <span class="note-tag-pill ${noteTagClass(n.tag)}"># ${esc(n.tag || 'يوميات')}</span>
+            </div>
+            <p class="note-body">${esc(n.text)}</p>
+            <div class="note-meta-row">
+              <span class="note-date-line">${n.updatedAt && n.updatedAt > (n.createdAt || 0) + 60000 ? 'آخر تعديل: ' + new Date(n.updatedAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : 'محفوظة على جهازكِ 🔒'}</span>
+              <div style="display:flex; gap:6px;">
+                <button type="button" class="icon-action-btn" title="تعديل الملاحظة" aria-label="تعديل الملاحظة: ${esc(n.title || 'بدون عنوان')}" data-action="edit-note" data-id="${esc(n.id)}">✏️</button>
+                <button type="button" class="icon-action-btn" title="حذف الملاحظة" aria-label="حذف الملاحظة: ${esc(n.title || 'بدون عنوان')}" data-action="delete-note" data-id="${esc(n.id)}">🗑️</button>
+              </div>
+            </div>
+          </article>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  function renderModalNoteForm(note, defaultDate) {
+    const isEdit = Boolean(note);
+    const currentTag = note?.tag || 'يوميات';
+    return `
+      <form id="modalForm" class="form-stack" data-form-type="note" data-edit-id="${isEdit ? esc(note.id) : ''}">
+        <div class="grid-2">
+          <div class="form-group">
+            <label class="form-label">عنوان الملاحظة (اختياري)</label>
+            <input type="text" name="title" aria-label="عنوان الملاحظة" class="form-input" value="${esc(note?.title || '')}" placeholder="مثال: لحظات سعيدة اليوم" maxlength="120" autofocus />
+          </div>
+          <div class="form-group">
+            <label class="form-label">التصنيف</label>
+            <select name="tag" aria-label="تصنيف الملاحظة" class="form-select">
+              ${NOTE_TAGS.map((tg) => `<option value="${esc(tg)}" ${tg === currentTag ? 'selected' : ''}>${esc(tg)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">تاريخ اليومية</label>
+          <input type="date" name="date" aria-label="تاريخ اليومية" class="form-input" value="${esc(note?.date || defaultDate)}" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label">نص الملاحظة / اليومية</label>
+          <textarea name="text" aria-label="نص الملاحظة" rows="8" class="form-input note-textarea" placeholder="اكتبي اللي في بالكِ بكل حرية…" required>${esc(note?.text || '')}</textarea>
+        </div>
+        <button type="submit" class="btn btn-primary">${isEdit ? 'حفظ التعديلات' : 'حفظ الملاحظة ✨'}</button>
+      </form>
     `;
   }
 
@@ -818,30 +1268,60 @@
           ? 'مرفوضة من الجهاز ❌'
           : 'تحتاج موافقة ⚠️';
     const dbEngine = global.YawmiyatiDB ? global.YawmiyatiDB.getEngineName() : 'localStorage';
+    const themeOptions = AUTO_THEME ? [AUTO_THEME, ...THEMES] : THEMES;
+    const bgMeta = global.YawmiyatiBackgrounds ? global.YawmiyatiBackgrounds.getCurrentMeta() : null;
+    const overlayStrength = Number(state.settings.bgOverlayStrength) || 62;
+    const previewImg = bgMeta ? (bgMeta.localUrl || bgMeta.displayedUrl) : './assets/backgrounds/bg-05.jpg';
 
     return `
-      <!-- Theme Switcher -->
+      <!-- Theme Switcher (Warm Glossy Themes + Auto) -->
       <section class="glass-card card-pad">
         <div class="section-header-row" style="margin-bottom: 12px;">
-          <h3 class="section-title">🎨 المود والمظهر الزجاجي</h3>
-          <span class="comp-cat-tag">مودات فاتحة وغامقة أنيقة</span>
+          <h2 class="section-title">🎨 المظهر الزجاجي (فاتح / ليلي / تلقائي)</h2>
+          <span class="comp-cat-tag">ألوان دافئة مستوحاة من الشروق والغروب</span>
         </div>
 
         <div class="theme-grid">
-          ${THEMES.map((t) => `
-            <button type="button" class="theme-option ${state.settings.theme === t.id ? 'active' : ''}" data-select-theme="${t.id}">
+          ${themeOptions.map((t) => `
+            <button type="button" class="theme-option ${state.settings.theme === t.id ? 'active' : ''}" data-select-theme="${t.id}" aria-pressed="${state.settings.theme === t.id}">
               <div class="theme-swatch" style="background: ${t.swatch};"></div>
-              <div class="theme-name">${esc(t.name)}</div>
+              <div class="theme-name">${esc(t.name)} ${state.settings.theme === t.id ? '✓' : ''}</div>
               <div class="theme-desc">${esc(t.mode)}</div>
             </button>
           `).join('')}
         </div>
       </section>
 
+      <!-- Daily Nature Background Settings -->
+      <section class="glass-card card-pad">
+        <div class="section-header-row" style="margin-bottom: 12px;">
+          <h2 class="section-title">🌄 خلفية اليوم الطبيعية</h2>
+          <span class="task-badge reminder">تتغير تلقائيًا كل يوم</span>
+        </div>
+        <div class="bg-preview-banner" style="background-image: url('${esc(previewImg)}');">
+          <span class="bg-preview-caption">صورة اليوم: ${esc(bgMeta?.label || 'طبيعة هادئة')}</span>
+        </div>
+        <div class="reminder-panel" style="margin-top: 12px;">
+          <div class="switch-row">
+            <span>عرض صور الطبيعة كخلفية للتطبيق</span>
+            <input type="checkbox" id="settingDailyBgEnabled" class="switch-input" aria-label="عرض صور الطبيعة كخلفية للتطبيق" ${state.settings.dailyBgEnabled !== false ? 'checked' : ''} />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="settingBgOverlay">وضوح الخلفية وشدة الطبقة الشفافة (<span id="bgOverlayValue">${overlayStrength}%</span>)</label>
+            <input type="range" id="settingBgOverlay" class="warm-range" min="25" max="92" value="${overlayStrength}" aria-label="شدة الطبقة الشفافة فوق صورة الخلفية" />
+            <span class="comp-cat-tag">يمين = طبقة أفتح وأوضح للصورة • يسار = طبقة أهدأ لراحة القراءة</span>
+          </div>
+          <div class="action-bar">
+            <span class="comp-cat-tag">ثابتة طوال اليوم ولا تتغير عند تحديث الصفحة</span>
+            <button type="button" class="btn btn-glass btn-sm" data-action="next-bg">🔄 تغيير صورة اليوم الآن</button>
+          </div>
+        </div>
+      </section>
+
       <!-- Install on iPhone & Android Guide -->
       <section class="glass-card card-pad">
         <div class="section-header-row" style="margin-bottom: 10px;">
-          <h3 class="section-title">📲 تحميل التطبيق على الآيفون والأندرويد</h3>
+          <h2 class="section-title">📲 تحميل التطبيق على الآيفون والأندرويد</h2>
           ${uiState.canInstallPrompt ? `<button type="button" class="btn btn-primary btn-sm" data-action="trigger-pwa-install">تثبيت الآن</button>` : ''}
         </div>
         <p class="hero-desc" style="margin-bottom: 12px;">
@@ -870,14 +1350,14 @@
       <!-- Notifications & Calm Tones Settings -->
       <section class="glass-card card-pad">
         <div class="section-header-row" style="margin-bottom: 10px;">
-          <h3 class="section-title">🔔 إعدادات التذكيرات والأصوات</h3>
+          <h2 class="section-title">🔔 إعدادات التذكيرات والأصوات</h2>
           <span class="task-badge">${permLabel}</span>
         </div>
 
         <div class="reminder-panel" style="margin-bottom: 12px;">
           <div class="switch-row">
             <span>تفعيل إشعارات التذكير للمهام</span>
-            <input type="checkbox" id="settingNotifEnabled" class="switch-input" ${state.settings.notificationsEnabled !== false ? 'checked' : ''} data-action="toggle-global-notifs" />
+            <input type="checkbox" id="settingNotifEnabled" class="switch-input" aria-label="تفعيل إشعارات التذكير للمهام" ${state.settings.notificationsEnabled !== false ? 'checked' : ''} data-action="toggle-global-notifs" />
           </div>
           <div class="action-bar">
             <span class="comp-cat-tag">السماح للنظام بإرسال التذكيرات حتى عند إغلاق التطبيق</span>
@@ -894,7 +1374,7 @@
                 <div class="theme-desc">${esc(tone.desc)}</div>
               </div>
               <div style="display:flex; gap:6px; flex-shrink:0;">
-                <button type="button" class="btn btn-glass btn-sm" data-action="preview-tone" data-tone="${tone.id}" title="تجربة النغمة">🔊 تجربة</button>
+                <button type="button" class="btn btn-glass btn-sm" data-action="preview-tone" data-tone="${tone.id}" title="تجربة نغمة ${esc(tone.name)}">🔊 تجربة</button>
                 <button type="button" class="btn ${selectedTone === tone.id ? 'btn-primary' : 'btn-glass'} btn-sm" data-action="select-tone" data-tone="${tone.id}">
                   ${selectedTone === tone.id ? 'معتمدة' : 'اعتماد'}
                 </button>
@@ -909,7 +1389,7 @@
 
       <!-- Preferences -->
       <section class="glass-card card-pad">
-        <h3 class="section-title" style="margin-bottom: 12px;">⚙️ تفضيلات الحساب</h3>
+        <h2 class="section-title" style="margin-bottom: 12px;">⚙️ تفضيلات الحساب</h2>
         <div class="grid-2">
           <div class="form-group">
             <label class="form-label" for="settingCurrency">العملة المستخدمة في المصاريف</label>
@@ -930,7 +1410,7 @@
       <!-- Backup & Reset -->
       <section class="glass-card card-pad">
         <div class="section-header-row" style="margin-bottom: 8px;">
-          <h3 class="section-title">💾 قاعدة البيانات والنسخ الاحتياطي</h3>
+          <h2 class="section-title">💾 قاعدة البيانات والنسخ الاحتياطي</h2>
           <span class="task-badge">المحرك النشط: ${esc(dbEngine)}</span>
         </div>
         <p class="hero-desc" style="margin-bottom: 12px;">
@@ -940,7 +1420,7 @@
           <button type="button" class="btn btn-glass btn-sm" data-action="export-backup">⬇️ تحميل نسخة احتياطية (JSON)</button>
           <label class="btn btn-glass btn-sm" style="cursor: pointer;">
             ⬆️ استعادة نسخة
-            <input type="file" id="importBackupInput" accept="application/json" style="display:none;" />
+            <input type="file" id="importBackupInput" accept="application/json" aria-label="استعادة نسخة احتياطية من ملف" style="display:none;" />
           </label>
           <button type="button" class="btn btn-danger-soft btn-sm" data-action="clear-all-data">🧹 مسح السجلات وبدء صفحة جديدة</button>
           <button type="button" class="btn btn-glass btn-sm" data-action="restore-demo-data">✨ تعبئة بيانات تجريبية للمعاينة</button>
@@ -999,7 +1479,7 @@
           <input type="hidden" name="icon" id="modalIconInput" value="${esc(chosenIcon)}" />
           <div class="emoji-picker-row">
             ${EMOJI_PRESETS.expenses.map((em) => `
-              <button type="button" class="emoji-choice ${em === chosenIcon ? 'selected' : ''}" data-pick-emoji="${em}">${em}</button>
+              <button type="button" class="emoji-choice ${em === chosenIcon ? 'selected' : ''}" data-pick-emoji="${em}" aria-label="اختيار الأيقونة ${em}" aria-pressed="${em === chosenIcon}">${em}</button>
             `).join('')}
           </div>
         </div>
@@ -1032,7 +1512,7 @@
           <input type="hidden" name="icon" id="modalIconInput" value="${esc(chosenIcon)}" />
           <div class="emoji-picker-row">
             ${EMOJI_PRESETS.sports.map((em) => `
-              <button type="button" class="emoji-choice ${em === chosenIcon ? 'selected' : ''}" data-pick-emoji="${em}">${em}</button>
+              <button type="button" class="emoji-choice ${em === chosenIcon ? 'selected' : ''}" data-pick-emoji="${em}" aria-label="اختيار الأيقونة ${em}" aria-pressed="${em === chosenIcon}">${em}</button>
             `).join('')}
           </div>
         </div>
@@ -1100,7 +1580,7 @@
           <input type="hidden" name="icon" id="modalIconInput" value="${esc(chosenIcon)}" />
           <div class="emoji-picker-row">
             ${EMOJI_PRESETS.worship.map((em) => `
-              <button type="button" class="emoji-choice ${em === chosenIcon ? 'selected' : ''}" data-pick-emoji="${em}">${em}</button>
+              <button type="button" class="emoji-choice ${em === chosenIcon ? 'selected' : ''}" data-pick-emoji="${em}" aria-label="اختيار الأيقونة ${em}" aria-pressed="${em === chosenIcon}">${em}</button>
             `).join('')}
           </div>
         </div>
@@ -1120,6 +1600,7 @@
     const remRepeat = rem.repeat || 'none';
     const remStartDate = rem.startDate || remDate;
     const remRepeatActive = rem.repeatActive !== undefined ? Boolean(rem.repeatActive) : true;
+    const priority = ['high', 'medium', 'low'].includes(task?.priority) ? task.priority : 'medium';
 
     const hoursOptions = Array.from({ length: 24 }, (_, h) => {
       const p = h >= 12 ? 'مساءً' : 'صباحاً';
@@ -1152,10 +1633,25 @@
           </div>
         </div>
 
+        <div class="form-group">
+          <label class="form-label">أولوية المهمة</label>
+          <div class="priority-selector-row" role="radiogroup" aria-label="أولوية المهمة">
+            <label class="prio-radio-label ${priority === 'high' ? 'checked-high' : ''}">
+              <input type="radio" name="priority" value="high" ${priority === 'high' ? 'checked' : ''} /> 🔴 عالية
+            </label>
+            <label class="prio-radio-label ${priority === 'medium' ? 'checked-medium' : ''}">
+              <input type="radio" name="priority" value="medium" ${priority === 'medium' ? 'checked' : ''} /> 🟡 عادية
+            </label>
+            <label class="prio-radio-label ${priority === 'low' ? 'checked-low' : ''}">
+              <input type="radio" name="priority" value="low" ${priority === 'low' ? 'checked' : ''} /> ⚪ منخفضة
+            </label>
+          </div>
+        </div>
+
         <div class="reminder-panel">
           <div class="switch-row">
             <span>🔔 تفعيل التذكير لهذه المهمة</span>
-            <input type="checkbox" name="reminderEnabled" id="taskRemEnabledCheckbox" class="switch-input" ${remEnabled ? 'checked' : ''} />
+            <input type="checkbox" name="reminderEnabled" id="taskRemEnabledCheckbox" class="switch-input" aria-label="تفعيل التذكير لهذه المهمة" ${remEnabled ? 'checked' : ''} />
           </div>
 
           <div id="taskReminderFields" class="form-stack" style="display: ${remEnabled ? 'flex' : 'none'};">
@@ -1190,7 +1686,7 @@
             </div>
             <div class="switch-row" id="taskRemActiveRow" style="display: ${remRepeat === 'none' ? 'none' : 'flex'}; font-size: 0.82rem;">
               <span>استمرار التكرار تلقائياً</span>
-              <input type="checkbox" name="remRepeatActive" class="switch-input" ${remRepeatActive ? 'checked' : ''} />
+              <input type="checkbox" name="remRepeatActive" class="switch-input" aria-label="استمرار التكرار تلقائياً" ${remRepeatActive ? 'checked' : ''} />
             </div>
           </div>
         </div>
@@ -1224,6 +1720,7 @@
       <div class="form-stack">
         <p class="hero-desc">اختاري ما تودين تسجيله الآن:</p>
         <button type="button" class="btn btn-primary" data-action="quick-task">✅ إضافة مهمة جديدة مع تذكير</button>
+        <button type="button" class="btn btn-glass" data-action="quick-note">📔 كتابة ملاحظة / يومية جديدة</button>
         <button type="button" class="btn btn-glass" data-action="quick-exp">💳 تسجيل مصروف جديد</button>
         <button type="button" class="btn btn-glass" data-action="quick-sport">🏋️‍♀️ الانتقال لتسجيل الرياضة</button>
         <button type="button" class="btn btn-glass" data-action="quick-worship">🕌 الانتقال لتسجيل العبادات</button>
@@ -1234,10 +1731,13 @@
   global.YawmiyatiUI = {
     renderDashboard,
     renderTasks,
+    renderNotes,
+    renderNotesList,
     renderExpenses,
     renderSports,
     renderWorship,
     renderSettings,
+    renderModalNoteForm,
     renderModalTaskForm,
     renderModalSnooze,
     renderModalExpenseForm,

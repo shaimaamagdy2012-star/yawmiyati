@@ -60,7 +60,9 @@
         activeAudio.pause();
         activeAudio.currentTime = 0;
       }
-      activeAudio = new Audio(`./assets/sounds/${tone.file}`);
+      const AudioCtor = global.Audio || (typeof Audio !== 'undefined' ? Audio : null);
+      if (!AudioCtor) return false;
+      activeAudio = new AudioCtor(`./assets/sounds/${tone.file}`);
       activeAudio.volume = 0.85;
       const playPromise = activeAudio.play();
       if (playPromise && typeof playPromise.catch === 'function') {
