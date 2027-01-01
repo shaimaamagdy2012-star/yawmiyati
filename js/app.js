@@ -7,6 +7,7 @@
 
   const { THEMES, toDateKey, addDays, store } = window.YawmiyatiStore;
   const { formatFullArabicDate } = window.YawmiyatiAnalytics;
+  const Notifs = window.YawmiyatiNotifications;
   const UI = window.YawmiyatiUI;
 
   const todayKey = toDateKey(new Date());
@@ -18,6 +19,8 @@
     activePeriod: 'weekly',
     compFilter: 'all',
     trendMetric: 'worship',
+    taskFilter: 'today',
+    notifPermission: 'default',
     deferredInstallPrompt: null,
     canInstallPrompt: false
   };
@@ -105,6 +108,8 @@
 
     if (uiState.activeTab === 'dashboard') {
       mainContent.innerHTML = UI.renderDashboard(uiState);
+    } else if (uiState.activeTab === 'tasks') {
+      mainContent.innerHTML = UI.renderTasks(uiState);
     } else if (uiState.activeTab === 'expenses') {
       mainContent.innerHTML = UI.renderExpenses(uiState);
     } else if (uiState.activeTab === 'sports') {
@@ -142,7 +147,9 @@
   });
 
   document.getElementById('btnQuickAdd').addEventListener('click', () => {
-    if (uiState.activeTab === 'expenses') {
+    if (uiState.activeTab === 'tasks') {
+      openModal('إضافة مهمة جديدة', UI.renderModalTaskForm(null, uiState.selectedDate, false));
+    } else if (uiState.activeTab === 'expenses') {
       openModal('تسجيل مصروف جديد', UI.renderModalExpenseForm(null, null, uiState.selectedDate));
     } else if (uiState.activeTab === 'sports') {
       openModal('إضافة نشاط رياضي جديد', UI.renderModalSportItemForm(null));
@@ -214,6 +221,13 @@
       return;
     }
 
+    // Task filter tabs
+    if (target.dataset.taskFilter) {
+      uiState.taskFilter = target.dataset.taskFilter;
+      render();
+      return;
+    }
+
     // Theme selection card
     if (target.dataset.selectTheme) {
       store.setTheme(target.dataset.selectTheme);
@@ -240,6 +254,9 @@
     const id = target.dataset.id;
 
     switch (action) {
+      case 'quick-task':
+        openModal('إضافة مهمة جديدة', UI.renderModalTaskForm(null, uiState.selectedDate, false));
+        break;
       case 'quick-exp':
         openModal('تسجيل مصروف جديد', UI.renderModalExpenseForm(null, null, uiState.selectedDate));
         break;
@@ -251,6 +268,108 @@
         closeModal();
         setTab('worship');
         break;
+
+      // Tasks & Reminders Actions
+      case 'add-task':
+        openModal('إضافة مهمة جديدة', UI.renderModalTaskForm(null, uiState.selectedDate, false));
+        break;
+      case 'edit-task': {
+        const task = store.getTaskById(id);
+        if (task) openModal('تعديل المهمة', UI.renderModalTaskForm(task, uiState.selectedDate, false));
+        break;
+      }
+      case 'duplicate-task': {
+        const task = store.getTaskById(id);
+        if (task) {
+          const dupDraft = {
+            ...task,
+            dueDate: uiState.todayKey,
+            reminder: {
+              ...task.reminder,
+              date: uiState.todayKey,
+              startDate: uiState.todayKey,
+              snoozedUntil: null
+            }
+          };
+          openModal('تكرار المهمة', UI.renderModalTaskForm(dupDraft, uiState.todayKey, true));
+        }
+        break;
+      }
+      case 'delete-task':
+        if (confirm('هل تريدين حذف هذه المهمة وتذكيرها؟')) {
+          store.deleteTask(id);
+          if (Notifs) Notifs.syncAllReminders();
+          showToast('تم حذف المهمة');
+        }
+        break;
+      case 'toggle-task': {
+        const updated = store.toggleTaskComplete(id);
+        if (Notifs) Notifs.syncAllReminders();
+        if (updated && updated.completed) showToast('أحسنتِ! تم إنجاز المهمة ✅');
+        break;
+      }
+      case 'toggle-task-repeat': {
+        const task = store.getTaskById(id);
+        if (task && task.reminder) {
+          const nextActive = !task.reminder.repeatActive;
+          store.updateTask(id, { reminder: { ...task.reminder, repeatActive: nextActive } });
+          if (Notifs) Notifs.syncAllReminders();
+          showToast(nextActive ? 'تم تفعيل تكرار التذكير ▶️' : 'تم إيقاف التكرار مؤقتاً ⏸️');
+        }
+        break;
+      }
+      case 'open-snooze': {
+        const task = store.getTaskById(id);
+        if (task) openModal('تأجيل التذكير', UI.renderModalSnooze(task));
+        break;
+      }
+      case 'do-snooze': {
+        const mins = Number(target.dataset.minutes) || 5;
+        if (Notifs) {
+          Notifs.snoozeTask(id, mins).then(() => {
+            closeModal();
+            showToast(`تم تأجيل التذكير ${mins === 60 ? 'ساعة' : mins + ' دقائق'} ⏰`);
+          });
+        }
+        break;
+      }
+      case 'complete-from-alert': {
+        store.toggleTaskComplete(id);
+        if (Notifs) Notifs.syncAllReminders();
+        closeModal();
+        showToast('تم إنجاز المهمة وإلغاء التنبيه ✅');
+        break;
+      }
+      case 'request-notif-perm':
+        if (Notifs) {
+          Notifs.requestPermissions().then((perm) => {
+            uiState.notifPermission = perm;
+            if (perm === 'granted') {
+              Notifs.syncAllReminders();
+              showToast('تم تفعيل إذن الإشعارات بنجاح 🔔');
+            } else {
+              showToast('لم يتم منح إذن الإشعارات. يمكنك تفعيله من إعدادات الهاتف.');
+            }
+            render();
+          });
+        }
+        break;
+      case 'preview-tone':
+        if (Notifs) {
+          Notifs.previewTone(target.dataset.tone);
+          showToast('جاري تشغيل النغمة 🔊');
+        }
+        break;
+      case 'select-tone': {
+        const toneId = target.dataset.tone;
+        store.setNotificationSound(toneId);
+        if (Notifs) {
+          Notifs.previewTone(toneId);
+          Notifs.syncAllReminders();
+        }
+        showToast('تم اعتماد نغمة التذكير وحفظها ✅');
+        break;
+      }
 
       // Expenses Actions
       case 'add-expense':
@@ -430,7 +549,49 @@
     const editId = form.dataset.editId;
     const fd = new FormData(form);
 
-    if (type === 'expense') {
+    if (type === 'task') {
+      const remEnabled = fd.get('reminderEnabled') === 'on';
+      const dueDate = fd.get('dueDate') || uiState.selectedDate;
+      const remRepeat = fd.get('remRepeat') || 'none';
+      const remDate = fd.get('remDate') || dueDate;
+      const payload = {
+        title: fd.get('title'),
+        notes: fd.get('notes'),
+        dueDate,
+        dueTime: fd.get('dueTime') || '',
+        reminder: {
+          enabled: remEnabled,
+          date: remDate,
+          hour: Number(fd.get('remHour') || 9),
+          minute: Number(fd.get('remMinute') || 0),
+          repeat: remRepeat,
+          startDate: fd.get('remStartDate') || remDate,
+          repeatActive: fd.get('remRepeatActive') === 'on',
+          snoozedUntil: null
+        }
+      };
+
+      if (editId) {
+        store.updateTask(editId, payload);
+        showToast('تم تحديث المهمة والتذكير ✅');
+      } else {
+        store.addTask(payload);
+        showToast(remEnabled ? 'تم حفظ المهمة وجدولة التذكير 🔔' : 'تمت إضافة المهمة ✅');
+      }
+
+      if (Notifs) {
+        if (remEnabled && uiState.notifPermission !== 'granted') {
+          Notifs.requestPermissions().then((perm) => {
+            uiState.notifPermission = perm;
+            Notifs.syncAllReminders();
+            render();
+          });
+        } else {
+          Notifs.syncAllReminders();
+        }
+      }
+      closeModal();
+    } else if (type === 'expense') {
       const payload = {
         date: fd.get('date'),
         categoryId: fd.get('categoryId'),
@@ -496,8 +657,27 @@
     }
   });
 
-  // Backup Import Input
+  // Dynamic UI change listeners (Backup import, task reminder toggles, global notif switch)
   document.addEventListener('change', (e) => {
+    if (e.target.id === 'taskRemEnabledCheckbox') {
+      const box = document.getElementById('taskReminderFields');
+      if (box) box.style.display = e.target.checked ? 'flex' : 'none';
+      return;
+    }
+    if (e.target.id === 'taskRemRepeatSelect') {
+      const show = e.target.value !== 'none';
+      const sg = document.getElementById('taskRemStartGroup');
+      const ar = document.getElementById('taskRemActiveRow');
+      if (sg) sg.style.display = show ? 'flex' : 'none';
+      if (ar) ar.style.display = show ? 'flex' : 'none';
+      return;
+    }
+    if (e.target.id === 'settingNotifEnabled') {
+      store.updateSettings({ notificationsEnabled: e.target.checked });
+      if (Notifs) Notifs.syncAllReminders();
+      showToast(e.target.checked ? 'تم تفعيل الإشعارات 🔔' : 'تم كتم إشعارات المهام 🔕');
+      return;
+    }
     if (e.target.id !== 'importBackupInput') return;
     const file = e.target.files && e.target.files[0];
     if (!file) return;
@@ -505,6 +685,7 @@
     reader.onload = () => {
       try {
         store.importJSON(reader.result);
+        if (Notifs) Notifs.syncAllReminders();
         showToast('تمت استعادة النسخة الاحتياطية بنجاح 🎉');
       } catch (err) {
         alert('تعذرت قراءة الملف: ' + err.message);
@@ -529,8 +710,8 @@
     if (uiState.activeTab === 'settings') render();
   });
 
-  // Register Service Worker
-  if ('serviceWorker' in navigator) {
+  // Register Service Worker (only on web/http, not capacitor://)
+  if ('serviceWorker' in navigator && !window.Capacitor?.isNativePlatform?.()) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('./sw.js').catch((err) => {
         console.warn('SW registration skipped/failed:', err);
@@ -538,6 +719,43 @@
     });
   }
 
-  // Initial Render
+  // Smart Rollover check when returning to app or crossing midnight
+  function checkDayRollover() {
+    const nowKey = toDateKey(new Date());
+    if (nowKey !== uiState.todayKey) {
+      uiState.todayKey = nowKey;
+      uiState.selectedDate = nowKey;
+    }
+    const moved = store.rolloverIncompleteTasks(nowKey);
+    if (moved > 0) {
+      showToast(`تم ترحيل ${moved} مهام غير مكتملة لليوم تلقائياً ⏳`);
+      if (Notifs) Notifs.syncAllReminders();
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) checkDayRollover();
+  });
+
+  // Bootstrap Persistence, Rollover & Native Notifications
+  async function bootstrap() {
+    await store.initPersistence();
+    const rolled = store.rolloverIncompleteTasks(uiState.todayKey);
+    if (Notifs) {
+      uiState.notifPermission = await Notifs.checkPermissions();
+      await Notifs.init({
+        onForegroundAlert: (task) => {
+          openModal('⏰ تذكير مهمة', UI.renderModalSnooze(task));
+        }
+      });
+    }
+    render();
+    if (rolled > 0) {
+      showToast(`تم ترحيل ${rolled} مهام غير مكتملة لليوم تلقائياً ⏳`);
+    }
+  }
+
+  // Initial Render + Async Hydration
   render();
+  bootstrap();
 })();

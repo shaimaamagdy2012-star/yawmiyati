@@ -1,8 +1,20 @@
 {
   "appId": "com.yawmiyati.dailytracker",
   "appName": "يوميّاتي",
-  "webDir": ".",
+  "webDir": "www",
   "bundledWebRuntime": false,
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_yawmiyati",
+      "iconColor": "#10B981",
+      "sound": "tone_calm.wav"
+    },
+    "CapacitorSQLite": {
+      "iosDatabaseLocation": "Library/CapacitorDatabase",
+      "iosIsEncryption": false,
+      "androidIsEncryption": false
+    }
+  },
   "ios": {
     "contentInset": "always"
   },

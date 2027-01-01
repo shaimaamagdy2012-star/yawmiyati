@@ -1,0 +1,100 @@
+name: Build Yawmiyati Android & iOS
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Automated Logic & Regression Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Run unit & integration tests
+        run: node tests/run-tests.mjs
+
+  build-android:
+    name: Build Android APK
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install npm dependencies
+        run: npm install
+      - name: Prepare Capacitor Android project
+        run: node scripts/prepare-native.mjs --platform=android
+      - name: Build Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+      - name: Rename and stage APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk yawmiyati-android.apk
+      - name: Upload Android APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: yawmiyati-android-apk
+          path: yawmiyati-android.apk
+
+  build-ios:
+    name: Build iOS Project & Unsigned IPA
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install npm dependencies
+        run: npm install
+      - name: Prepare Capacitor iOS project
+        run: node scripts/prepare-native.mjs --platform=ios
+      - name: Add WAV sound files to Xcode Resources build phase
+        run: |
+          gem install xcodeproj --no-document
+          ruby -e '
+            require "xcodeproj"
+            proj_path = "ios/App/App.xcodeproj"
+            proj = Xcodeproj::Project.open(proj_path)
+            target = proj.targets.find { |t| t.name == "App" }
+            group = proj.main_group.find_subpath("App", true)
+            Dir.glob("ios/App/App/*.wav").each do |f|
+              name = File.basename(f)
+              next if group.files.any? { |gf| gf.path == name }
+              ref = group.new_file(name)
+              target.resources_build_phase.add_file_reference(ref)
+            end
+            proj.save
+          '
+      - name: Install CocoaPods dependencies
+        working-directory: ios/App
+        run: pod install
+      - name: Build Unsigned iOS Archive & IPA
+        working-directory: ios/App
+        run: |
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -archivePath build/Yawmiyati.xcarchive archive
+          mkdir -p build/Payload
+          cp -r build/Yawmiyati.xcarchive/Products/Applications/App.app build/Payload/
+          cd build && zip -r ../../../yawmiyati-ios-unsigned.ipa Payload
+      - name: Package full iOS Xcode project
+        run: zip -r yawmiyati-ios-xcode-project.zip ios/
+      - name: Upload iOS Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: yawmiyati-ios-bundle
+          path: |
+            yawmiyati-ios-unsigned.ipa
+            yawmiyati-ios-xcode-project.zip

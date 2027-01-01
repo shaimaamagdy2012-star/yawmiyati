@@ -1,10 +1,12 @@
-const CACHE_NAME = 'yawmiyati-v1.0.2';
+const CACHE_NAME = 'yawmiyati-v2.0.0';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
   './manifest.webmanifest',
   './css/styles.css',
+  './js/db.js',
   './js/store.js',
+  './js/notifications.js',
   './js/analytics.js',
   './js/charts.js',
   './js/ui.js',
@@ -13,7 +15,11 @@ const ASSETS_TO_CACHE = [
   './assets/logo.svg',
   './assets/icon-192.png',
   './assets/icon-512.png',
-  './assets/apple-touch-icon.png'
+  './assets/apple-touch-icon.png',
+  './assets/sounds/tone_calm.wav',
+  './assets/sounds/tone_drop.wav',
+  './assets/sounds/tone_chime.wav',
+  './assets/sounds/tone_harp.wav'
 ];
 
 self.addEventListener('install', (event) => {

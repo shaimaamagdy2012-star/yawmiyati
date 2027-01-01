@@ -435,11 +435,11 @@ button {
   left: 50%;
   transform: translateX(-50%);
   z-index: 40;
-  width: min(94vw, 620px);
+  width: min(96vw, 680px);
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 4px;
-  padding: 7px 8px;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 3px;
+  padding: 6px 6px;
   background: var(--nav-bg);
   backdrop-filter: blur(26px) saturate(200%);
   -webkit-backdrop-filter: blur(26px) saturate(200%);
@@ -454,20 +454,20 @@ button {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  padding: 7px 4px;
+  padding: 7px 2px;
   border-radius: 18px;
   color: var(--text-muted);
   transition: all var(--transition-fast);
 }
 
 .nav-icon {
-  font-size: 1.25rem;
+  font-size: 1.15rem;
   line-height: 1.1;
   transition: transform var(--transition-fast);
 }
 
 .nav-text {
-  font-size: 0.69rem;
+  font-size: 0.64rem;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -1294,4 +1294,147 @@ button {
   font-size: 2.2rem;
   display: block;
   margin-bottom: 6px;
+}
+
+/* Tasks, Reminders, Tones & Snooze UI */
+.task-card {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.task-card.completed {
+  opacity: 0.78;
+  border-color: rgba(16, 185, 129, 0.4);
+}
+
+.task-card.completed .task-title-text {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.task-meta-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.task-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 0.73rem;
+  font-weight: 700;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border-subtle);
+  color: var(--text-secondary);
+}
+
+.task-badge.rollover {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.35);
+  color: #d97706;
+}
+
+.task-badge.reminder {
+  background: rgba(14, 165, 233, 0.14);
+  border-color: rgba(14, 165, 233, 0.32);
+  color: var(--primary);
+}
+
+.task-badge.snoozed {
+  background: rgba(139, 92, 246, 0.16);
+  border-color: rgba(139, 92, 246, 0.32);
+  color: #8b5cf6;
+}
+
+.task-actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--glass-border-subtle);
+}
+
+.reminder-panel {
+  padding: 13px;
+  border-radius: var(--radius-lg);
+  background: var(--glass-bg-subtle);
+  border: 1px solid var(--glass-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-weight: 800;
+  font-size: 0.9rem;
+}
+
+.switch-input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--worship-color);
+  cursor: pointer;
+}
+
+.tone-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 9px;
+}
+
+@media (min-width: 600px) {
+  .tone-list {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.tone-card {
+  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  background: var(--glass-bg-subtle);
+  border: 2px solid var(--glass-border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  transition: all var(--transition-fast);
+}
+
+.tone-card.active {
+  border-color: var(--primary);
+  background: var(--glass-bg);
+  box-shadow: 0 6px 18px rgba(14, 165, 233, 0.16);
+}
+
+.perm-banner {
+  padding: 12px 15px;
+  border-radius: var(--radius-lg);
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.snooze-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-top: 8px;
 }

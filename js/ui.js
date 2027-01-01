@@ -5,7 +5,7 @@
 (function (global) {
   'use strict';
 
-  const { THEMES, addDays, store } = global.YawmiyatiStore;
+  const { THEMES, NOTIFICATION_TONES, addDays, store } = global.YawmiyatiStore;
   const {
     PERIOD_META,
     formatShortDate,
@@ -15,6 +15,27 @@
     computePeriodComparison
   } = global.YawmiyatiAnalytics;
   const { renderRingSVG, renderTrendChartSVG, renderComparisonBarsSVG } = global.YawmiyatiCharts;
+
+  const REPEAT_LABELS = {
+    none: 'بدون تكرار',
+    daily: 'يوميًا',
+    weekly: 'أسبوعيًا',
+    monthly: 'شهريًا'
+  };
+
+  function formatTime12(hour, minute) {
+    const h = Number(hour) || 0;
+    const m = String(Number(minute) || 0).padStart(2, '0');
+    const period = h >= 12 ? 'م' : 'ص';
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${h12}:${m} ${period}`;
+  }
+
+  function formatTimeString12(timeStr) {
+    if (!timeStr || !timeStr.includes(':')) return '';
+    const [h, m] = timeStr.split(':').map(Number);
+    return formatTime12(h, m);
+  }
 
   const EMOJI_PRESETS = {
     expenses: ['🍽️', '🚕', '🛍️', '🧾', '💊', '🤍', '☕', '🎁', '🏠', '📱', '✈️', '📚'],
@@ -181,6 +202,23 @@
             <div class="progress-fill" style="width:${snap.worshipPct}%; background: linear-gradient(90deg,#10b981,#06b6d4);"></div>
           </div>
           <div class="pillar-sub">يومي: ${snap.worshipDoneCount}/${snap.worshipTotal} • أسبوعي: ${snap.weeklyWorshipDoneCount}/${snap.weeklyWorshipTotal}</div>
+        </div>
+      </section>
+
+      <!-- Tasks Quick Overview Strip -->
+      <section class="glass-card pillar-card" data-jump-tab="tasks">
+        <div class="pillar-head">
+          <div class="pillar-title-group">
+            <div class="pillar-icon-badge" style="background: linear-gradient(135deg, #0ea5e9, #6366f1);">✅</div>
+            <div>
+              <div class="pillar-name">المهام اليومية والتذكيرات</div>
+              <div class="pillar-sub">اليوم: ${snap.tasksDoneCount} من ${snap.tasksTotalCount} مكتملة • قادمة: ${snap.tasksUpcomingCount} • متبقية: ${snap.tasksPendingTotal}</div>
+            </div>
+          </div>
+          <span class="pillar-metric">${snap.tasksPct}%</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" style="width:${snap.tasksPct}%; background: linear-gradient(90deg, #0ea5e9, #6366f1);"></div>
         </div>
       </section>
 
@@ -635,9 +673,151 @@
     `;
   }
 
+  function renderTasks(uiState) {
+    const state = store.getState();
+    const { selectedDate, todayKey, taskFilter, notifPermission } = uiState;
+    const allTasks = store.getTasks();
+    const snap = getDailySnapshot(state, selectedDate);
+
+    const todayTasks = allTasks.filter((t) => t.dueDate === selectedDate);
+    const upcomingTasks = allTasks.filter((t) => !t.completed && t.dueDate > selectedDate);
+    const pendingTasks = allTasks.filter((t) => !t.completed);
+    const completedTasks = allTasks.filter((t) => t.completed);
+
+    let list = todayTasks;
+    if (taskFilter === 'upcoming') list = upcomingTasks;
+    else if (taskFilter === 'pending') list = pendingTasks;
+    else if (taskFilter === 'completed') list = completedTasks;
+
+    // Sort: incomplete first, then by time / createdAt
+    list = [...list].sort((a, b) => {
+      if (a.completed !== b.completed) return a.completed ? 1 : -1;
+      if (a.dueDate !== b.dueDate) return a.dueDate.localeCompare(b.dueDate);
+      return (a.dueTime || '99:99').localeCompare(b.dueTime || '99:99');
+    });
+
+    const permNeedsPrompt = notifPermission === 'default' || notifPermission === 'prompt';
+    const permDenied = notifPermission === 'denied';
+
+    return `
+      <!-- Tasks Summary Header -->
+      <section class="glass-card card-pad">
+        <div class="action-bar">
+          <div>
+            <span class="comp-cat-tag">✅ إدارة المهام والتذكيرات الذكية</span>
+            <h2 class="hero-headline" style="margin-top: 4px;">${snap.tasksDoneCount} من ${snap.tasksTotalCount} مهام ${selectedDate === todayKey ? 'اليوم' : formatShortDate(selectedDate)}</h2>
+            <p class="hero-desc">المهام غير المكتملة تنتقل تلقائياً لليوم التالي دون حذف أو تكرار ✨</p>
+          </div>
+          <button type="button" class="btn btn-primary" data-action="add-task">＋ مهمة جديدة</button>
+        </div>
+        <div class="progress-track" style="margin-top: 12px;">
+          <div class="progress-fill" style="width:${snap.tasksPct}%; background: linear-gradient(90deg,#0ea5e9,#6366f1);"></div>
+        </div>
+      </section>
+
+      ${permNeedsPrompt ? `
+        <div class="perm-banner">
+          <span>🔔 لتصلك تنبيهات المهام في موعدها حتى عند إغلاق التطبيق، فعّلي إذن الإشعارات.</span>
+          <button type="button" class="btn btn-primary btn-sm" data-action="request-notif-perm">تفعيل الإشعارات</button>
+        </div>
+      ` : ''}
+
+      ${permDenied ? `
+        <div class="perm-banner">
+          <span>⚠️ إذن الإشعارات مرفوض حالياً. يمكنك تفعيله من إعدادات الهاتف حتى تصلك التذكيرات (المهام ستعمل بشكل طبيعي).</span>
+          <button type="button" class="btn btn-glass btn-sm" data-action="request-notif-perm">إعادة الفحص</button>
+        </div>
+      ` : ''}
+
+      <!-- Filter Chips -->
+      <section class="glass-card card-pad">
+        <div class="chip-row" style="margin-bottom: 14px;">
+          <button type="button" class="filter-chip ${taskFilter === 'today' ? 'active' : ''}" data-task-filter="today">📅 اليوم (${todayTasks.length})</button>
+          <button type="button" class="filter-chip ${taskFilter === 'upcoming' ? 'active' : ''}" data-task-filter="upcoming">🗓️ القادمة (${upcomingTasks.length})</button>
+          <button type="button" class="filter-chip ${taskFilter === 'pending' ? 'active' : ''}" data-task-filter="pending">⏳ غير المكتملة (${pendingTasks.length})</button>
+          <button type="button" class="filter-chip ${taskFilter === 'completed' ? 'active' : ''}" data-task-filter="completed">✔️ المكتملة (${completedTasks.length})</button>
+        </div>
+
+        <div class="comparison-list">
+          ${list.length === 0 ? `
+            <div class="empty-state">
+              <span class="empty-ico">✅</span>
+              لا توجد مهام في هذا القسم حالياً.<br/>اضغطي على <strong>"＋ مهمة جديدة"</strong> لإضافة مهمة وتفعيل التذكير.
+            </div>
+          ` : list.map((t) => {
+            const rem = t.reminder || {};
+            const isRolled = !t.completed && t.rolledOverCount > 0 && t.originalDueDate && t.originalDueDate !== t.dueDate;
+            const hasActiveSnooze = rem.snoozedUntil && rem.snoozedUntil > Date.now();
+            const snoozeTimeStr = hasActiveSnooze
+              ? formatTime12(new Date(rem.snoozedUntil).getHours(), new Date(rem.snoozedUntil).getMinutes())
+              : '';
+
+            return `
+              <div class="glass-subcard task-card ${t.completed ? 'completed' : ''}">
+                <div class="goal-main-row">
+                  <div class="goal-left">
+                    <button type="button"
+                      class="goal-check-btn ${t.completed ? 'checked' : ''}"
+                      data-action="toggle-task"
+                      data-id="${esc(t.id)}"
+                      title="${t.completed ? 'إرجاع لغير مكتملة' : 'تحديد كمكتملة'}">
+                      ${t.completed ? '✓' : ''}
+                    </button>
+                    <div class="goal-info">
+                      <h4 class="goal-title task-title-text">${esc(t.title)}</h4>
+                      ${t.notes ? `<div class="goal-meta">${esc(t.notes)}</div>` : ''}
+                      <div class="task-meta-badges">
+                        <span class="task-badge">📅 ${formatShortDate(t.dueDate)}${t.dueTime ? ` • ${formatTimeString12(t.dueTime)}` : ''}</span>
+                        ${isRolled ? `<span class="task-badge rollover">⏳ مرحّلة من ${formatShortDate(t.originalDueDate)}</span>` : ''}
+                        ${rem.enabled ? `
+                          <span class="task-badge reminder">
+                            🔔 ${formatTime12(rem.hour, rem.minute)} • ${REPEAT_LABELS[rem.repeat] || 'بدون تكرار'}
+                            ${rem.repeat !== 'none' && !rem.repeatActive ? ' (متوقف)' : ''}
+                          </span>
+                        ` : ''}
+                        ${hasActiveSnooze ? `<span class="task-badge snoozed">⏰ مؤجلة حتى ${snoozeTimeStr}</span>` : ''}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="task-actions-row">
+                  <div class="chip-row">
+                    ${!t.completed && rem.enabled ? `
+                      <button type="button" class="btn btn-glass btn-sm" data-action="open-snooze" data-id="${esc(t.id)}">⏰ تأجيل</button>
+                    ` : ''}
+                    ${rem.enabled && rem.repeat !== 'none' ? `
+                      <button type="button" class="btn btn-glass btn-sm" data-action="toggle-task-repeat" data-id="${esc(t.id)}">
+                        ${rem.repeatActive ? '⏸️ إيقاف التكرار' : '▶️ تفعيل التكرار'}
+                      </button>
+                    ` : ''}
+                    <button type="button" class="btn btn-glass btn-sm" data-action="duplicate-task" data-id="${esc(t.id)}">📋 تكرار المهمة</button>
+                  </div>
+                  <div style="display:flex; gap:6px;">
+                    <button type="button" class="icon-action-btn" title="تعديل المهمة" data-action="edit-task" data-id="${esc(t.id)}">✏️</button>
+                    <button type="button" class="icon-action-btn" title="حذف المهمة" data-action="delete-task" data-id="${esc(t.id)}">🗑️</button>
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </section>
+    `;
+  }
+
   function renderSettings(uiState) {
     const state = store.getState();
     const currencies = ['ج.م', 'ر.س', 'د.إ', '$', '€'];
+    const selectedTone = state.settings.notificationSound || 'tone_calm';
+    const perm = uiState.notifPermission || 'default';
+    const permLabel =
+      perm === 'granted'
+        ? 'مفعّلة ✅'
+        : perm === 'denied'
+          ? 'مرفوضة من الجهاز ❌'
+          : 'تحتاج موافقة ⚠️';
+    const dbEngine = global.YawmiyatiDB ? global.YawmiyatiDB.getEngineName() : 'localStorage';
 
     return `
       <!-- Theme Switcher -->
@@ -687,6 +867,46 @@
         </div>
       </section>
 
+      <!-- Notifications & Calm Tones Settings -->
+      <section class="glass-card card-pad">
+        <div class="section-header-row" style="margin-bottom: 10px;">
+          <h3 class="section-title">🔔 إعدادات التذكيرات والأصوات</h3>
+          <span class="task-badge">${permLabel}</span>
+        </div>
+
+        <div class="reminder-panel" style="margin-bottom: 12px;">
+          <div class="switch-row">
+            <span>تفعيل إشعارات التذكير للمهام</span>
+            <input type="checkbox" id="settingNotifEnabled" class="switch-input" ${state.settings.notificationsEnabled !== false ? 'checked' : ''} data-action="toggle-global-notifs" />
+          </div>
+          <div class="action-bar">
+            <span class="comp-cat-tag">السماح للنظام بإرسال التذكيرات حتى عند إغلاق التطبيق</span>
+            <button type="button" class="btn btn-glass btn-sm" data-action="request-notif-perm">📲 فحص / طلب إذن الإشعارات</button>
+          </div>
+        </div>
+
+        <div class="form-label" style="margin-bottom: 8px;">🎵 اختيار نغمة التذكير الهادئة (مع تجربة السماع):</div>
+        <div class="tone-list">
+          ${NOTIFICATION_TONES.map((tone) => `
+            <div class="tone-card ${selectedTone === tone.id ? 'active' : ''}">
+              <div style="min-width: 0;">
+                <div class="theme-name">${esc(tone.name)} ${selectedTone === tone.id ? '✅' : ''}</div>
+                <div class="theme-desc">${esc(tone.desc)}</div>
+              </div>
+              <div style="display:flex; gap:6px; flex-shrink:0;">
+                <button type="button" class="btn btn-glass btn-sm" data-action="preview-tone" data-tone="${tone.id}" title="تجربة النغمة">🔊 تجربة</button>
+                <button type="button" class="btn ${selectedTone === tone.id ? 'btn-primary' : 'btn-glass'} btn-sm" data-action="select-tone" data-tone="${tone.id}">
+                  ${selectedTone === tone.id ? 'معتمدة' : 'اعتماد'}
+                </button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+        <p class="comp-cat-tag" style="margin-top: 9px;">
+          ملاحظة تقنية: على Android تُربط كل نغمة بقناة إشعارات خاصة، وعلى iOS تُضمّن النغمات داخل حزمة التطبيق وتخضع لوضع الصامت في الهاتف.
+        </p>
+      </section>
+
       <!-- Preferences -->
       <section class="glass-card card-pad">
         <h3 class="section-title" style="margin-bottom: 12px;">⚙️ تفضيلات الحساب</h3>
@@ -709,9 +929,12 @@
 
       <!-- Backup & Reset -->
       <section class="glass-card card-pad">
-        <h3 class="section-title" style="margin-bottom: 10px;">💾 النسخ الاحتياطي وإدارة البيانات</h3>
+        <div class="section-header-row" style="margin-bottom: 8px;">
+          <h3 class="section-title">💾 قاعدة البيانات والنسخ الاحتياطي</h3>
+          <span class="task-badge">المحرك النشط: ${esc(dbEngine)}</span>
+        </div>
         <p class="hero-desc" style="margin-bottom: 12px;">
-          بياناتك محفوظة محلياً على جهازك. يمكنك تصدير نسخة احتياطية أو البدء بصفحة نظيفة بدون بيانات تجريبية.
+          تُحفظ جميع مهامك وإعداداتك وسجلاتك محلياً بالكامل بدون خادم خارجي، وتظل محفوظة عند إغلاق التطبيق وإعادة تشغيل الهاتف.
         </p>
         <div class="chip-row">
           <button type="button" class="btn btn-glass btn-sm" data-action="export-backup">⬇️ تحميل نسخة احتياطية (JSON)</button>
@@ -886,10 +1109,121 @@
     `;
   }
 
+  function renderModalTaskForm(task, defaultDate, isDuplicate = false) {
+    const isEdit = Boolean(task) && !isDuplicate;
+    const dueDate = task?.dueDate || defaultDate;
+    const rem = task?.reminder || {};
+    const remEnabled = Boolean(rem.enabled);
+    const remDate = rem.date || dueDate;
+    const remHour = rem.hour !== undefined ? Number(rem.hour) : 9;
+    const remMinute = rem.minute !== undefined ? Number(rem.minute) : 0;
+    const remRepeat = rem.repeat || 'none';
+    const remStartDate = rem.startDate || remDate;
+    const remRepeatActive = rem.repeatActive !== undefined ? Boolean(rem.repeatActive) : true;
+
+    const hoursOptions = Array.from({ length: 24 }, (_, h) => {
+      const p = h >= 12 ? 'مساءً' : 'صباحاً';
+      const h12 = h % 12 === 0 ? 12 : h % 12;
+      return `<option value="${h}" ${h === remHour ? 'selected' : ''}>${String(h12).padStart(2, '0')} ${p} (${String(h).padStart(2, '0')})</option>`;
+    }).join('');
+
+    const minutesOptions = Array.from({ length: 60 }, (_, m) => {
+      return `<option value="${m}" ${m === remMinute ? 'selected' : ''}>${String(m).padStart(2, '0')}</option>`;
+    }).join('');
+
+    return `
+      <form id="modalForm" class="form-stack" data-form-type="task" data-edit-id="${isEdit ? esc(task.id) : ''}">
+        <div class="form-group">
+          <label class="form-label">اسم المهمة</label>
+          <input type="text" name="title" class="form-input" value="${esc(task?.title || '')}" placeholder="مثال: سداد فاتورة الكهرباء / مراجعة التقرير" required autofocus />
+        </div>
+        <div class="form-group">
+          <label class="form-label">وصف أو ملاحظات (اختياري)</label>
+          <textarea name="notes" rows="2" class="form-input" placeholder="تفاصيل إضافية...">${esc(task?.notes || '')}</textarea>
+        </div>
+        <div class="grid-2">
+          <div class="form-group">
+            <label class="form-label">تاريخ المهمة</label>
+            <input type="date" name="dueDate" class="form-input" value="${esc(dueDate)}" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">وقت المهمة (اختياري)</label>
+            <input type="time" name="dueTime" class="form-input" value="${esc(task?.dueTime || '')}" />
+          </div>
+        </div>
+
+        <div class="reminder-panel">
+          <div class="switch-row">
+            <span>🔔 تفعيل التذكير لهذه المهمة</span>
+            <input type="checkbox" name="reminderEnabled" id="taskRemEnabledCheckbox" class="switch-input" ${remEnabled ? 'checked' : ''} />
+          </div>
+
+          <div id="taskReminderFields" class="form-stack" style="display: ${remEnabled ? 'flex' : 'none'};">
+            <div class="form-group">
+              <label class="form-label">تاريخ التذكير</label>
+              <input type="date" name="remDate" class="form-input" value="${esc(remDate)}" />
+            </div>
+            <div class="grid-2">
+              <div class="form-group">
+                <label class="form-label">الساعة</label>
+                <select name="remHour" class="form-select">${hoursOptions}</select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">الدقيقة</label>
+                <select name="remMinute" class="form-select">${minutesOptions}</select>
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="form-group">
+                <label class="form-label">تكرار التذكير</label>
+                <select name="remRepeat" id="taskRemRepeatSelect" class="form-select">
+                  <option value="none" ${remRepeat === 'none' ? 'selected' : ''}>بدون تكرار</option>
+                  <option value="daily" ${remRepeat === 'daily' ? 'selected' : ''}>يوميًا</option>
+                  <option value="weekly" ${remRepeat === 'weekly' ? 'selected' : ''}>أسبوعيًا</option>
+                  <option value="monthly" ${remRepeat === 'monthly' ? 'selected' : ''}>شهريًا</option>
+                </select>
+              </div>
+              <div class="form-group" id="taskRemStartGroup" style="display: ${remRepeat === 'none' ? 'none' : 'flex'};">
+                <label class="form-label">موعد بداية التكرار</label>
+                <input type="date" name="remStartDate" class="form-input" value="${esc(remStartDate)}" />
+              </div>
+            </div>
+            <div class="switch-row" id="taskRemActiveRow" style="display: ${remRepeat === 'none' ? 'none' : 'flex'}; font-size: 0.82rem;">
+              <span>استمرار التكرار تلقائياً</span>
+              <input type="checkbox" name="remRepeatActive" class="switch-input" ${remRepeatActive ? 'checked' : ''} />
+            </div>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary">${isEdit ? 'حفظ التعديلات' : (isDuplicate ? 'إنشاء المهمة المكررة' : 'حفظ المهمة')}</button>
+      </form>
+    `;
+  }
+
+  function renderModalSnooze(task) {
+    return `
+      <div class="form-stack">
+        <div class="glass-subcard" style="padding: 12px;">
+          <div style="font-weight: 800;">📌 ${esc(task.title)}</div>
+          ${task.notes ? `<div class="comp-cat-tag">${esc(task.notes)}</div>` : ''}
+        </div>
+        <p class="hero-desc">اختاري مدة التأجيل (سيتم إلغاء التكرار القديم غير المقصود وجدولة تذكير جديد):</p>
+        <div class="snooze-grid">
+          <button type="button" class="btn btn-glass" data-action="do-snooze" data-id="${esc(task.id)}" data-minutes="5">⏰ بعد 5 دقائق</button>
+          <button type="button" class="btn btn-glass" data-action="do-snooze" data-id="${esc(task.id)}" data-minutes="10">⏰ بعد 10 دقائق</button>
+          <button type="button" class="btn btn-glass" data-action="do-snooze" data-id="${esc(task.id)}" data-minutes="15">⏰ بعد 15 دقيقة</button>
+          <button type="button" class="btn btn-glass" data-action="do-snooze" data-id="${esc(task.id)}" data-minutes="60">⏰ بعد ساعة</button>
+        </div>
+        <button type="button" class="btn btn-primary" data-action="complete-from-alert" data-id="${esc(task.id)}">✓ تم إنجاز المهمة</button>
+      </div>
+    `;
+  }
+
   function renderQuickAddChooser() {
     return `
       <div class="form-stack">
         <p class="hero-desc">اختاري ما تودين تسجيله الآن:</p>
+        <button type="button" class="btn btn-primary" data-action="quick-task">✅ إضافة مهمة جديدة مع تذكير</button>
         <button type="button" class="btn btn-glass" data-action="quick-exp">💳 تسجيل مصروف جديد</button>
         <button type="button" class="btn btn-glass" data-action="quick-sport">🏋️‍♀️ الانتقال لتسجيل الرياضة</button>
         <button type="button" class="btn btn-glass" data-action="quick-worship">🕌 الانتقال لتسجيل العبادات</button>
@@ -899,10 +1233,13 @@
 
   global.YawmiyatiUI = {
     renderDashboard,
+    renderTasks,
     renderExpenses,
     renderSports,
     renderWorship,
     renderSettings,
+    renderModalTaskForm,
+    renderModalSnooze,
     renderModalExpenseForm,
     renderModalExpenseCatForm,
     renderModalSportItemForm,

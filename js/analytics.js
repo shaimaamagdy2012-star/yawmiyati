@@ -204,6 +204,15 @@
 
     const overallPct = Math.round(worshipPct * 0.45 + sportPct * 0.3 + expenseDisciplinePct * 0.25);
 
+    // 4. Tasks summary for dateKey & overall
+    const allTasks = Array.isArray(state.tasks) ? state.tasks : [];
+    const dayTasks = allTasks.filter((t) => t.dueDate === dateKey);
+    const tasksDoneCount = dayTasks.filter((t) => t.completed).length;
+    const tasksTotalCount = dayTasks.length;
+    const tasksPct = tasksTotalCount ? Math.round((tasksDoneCount / tasksTotalCount) * 100) : 0;
+    const tasksPendingTotal = allTasks.filter((t) => !t.completed).length;
+    const tasksUpcomingCount = allTasks.filter((t) => !t.completed && t.dueDate > dateKey).length;
+
     return {
       dateKey,
       worshipPct,
@@ -221,6 +230,11 @@
       expenseCount: dayExpenses.length,
       budget,
       expenseDisciplinePct,
+      tasksDoneCount,
+      tasksTotalCount,
+      tasksPct,
+      tasksPendingTotal,
+      tasksUpcomingCount,
       overallPct
     };
   }

@@ -8,6 +8,13 @@
 
   const STORAGE_KEY = 'yawmiyati_app_state_v1';
 
+  const NOTIFICATION_TONES = [
+    { id: 'tone_calm', name: 'نسيم الصباح', desc: 'نغمة افتراضية هادئة وبسيطة', file: 'tone_calm.wav', channelId: 'yawmiyati_tone_calm' },
+    { id: 'tone_drop', name: 'قطرة ماء', desc: 'رنة مائية ناعمة وخفيفة', file: 'tone_drop.wav', channelId: 'yawmiyati_tone_drop' },
+    { id: 'tone_chime', name: 'رنين هادئ', desc: 'جرس هوائي لطيف ومريح', file: 'tone_chime.wav', channelId: 'yawmiyati_tone_chime' },
+    { id: 'tone_harp', name: 'وتر لطيف', desc: 'نغمة وترية دافئة وهادئة', file: 'tone_harp.wav', channelId: 'yawmiyati_tone_harp' }
+  ];
+
   const THEMES = [
     {
       id: 'light-frosted',
@@ -70,6 +77,53 @@
 
   function uid(prefix = 'id') {
     return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  }
+
+  /**
+   * Deterministic positive 31-bit integer ID for native LocalNotifications.
+   */
+  function hashNotificationId(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (Math.abs(h) % 90000000) + 100000;
+  }
+
+  function normalizeTask(raw, fallbackDate) {
+    const todayKey = fallbackDate || toDateKey(new Date());
+    const id = raw.id || uid('tsk');
+    const dueDate = raw.dueDate || todayKey;
+    const rem = raw.reminder || {};
+    const remDate = rem.date || dueDate;
+    const hour = rem.hour !== undefined ? Math.max(0, Math.min(23, Number(rem.hour) || 0)) : 9;
+    const minute = rem.minute !== undefined ? Math.max(0, Math.min(59, Number(rem.minute) || 0)) : 0;
+
+    return {
+      id,
+      title: String(raw.title || '').trim(),
+      notes: String(raw.notes || '').trim(),
+      dueDate,
+      originalDueDate: raw.originalDueDate || dueDate,
+      dueTime: raw.dueTime || '',
+      completed: Boolean(raw.completed),
+      completedAt: raw.completedAt || null,
+      rolledOverCount: Number(raw.rolledOverCount) || 0,
+      createdAt: raw.createdAt || Date.now(),
+      updatedAt: raw.updatedAt || Date.now(),
+      reminder: {
+        enabled: Boolean(rem.enabled),
+        date: remDate,
+        hour,
+        minute,
+        repeat: ['none', 'daily', 'weekly', 'monthly'].includes(rem.repeat) ? rem.repeat : 'none',
+        startDate: rem.startDate || remDate,
+        repeatActive: rem.repeatActive !== undefined ? Boolean(rem.repeatActive) : true,
+        snoozedUntil: rem.snoozedUntil || null,
+        notificationId: rem.notificationId || hashNotificationId(id)
+      }
+    };
   }
 
   function getDefaultCatalog() {
@@ -297,21 +351,61 @@
     }
 
     const weeklyWorshipLogs = buildWeeklyWorshipSeed(weeklyWorshipItems, todayKey, rand);
+    const tomorrowKey = addDays(todayKey, 1);
+    const sampleTasks = [
+      normalizeTask({
+        id: 'tsk_sample_1',
+        title: 'مراجعة أهداف وميزانية الأسبوع',
+        notes: 'التأكد من تسجيل جميع المصاريف وتحديث الأهداف',
+        dueDate: todayKey,
+        dueTime: '20:00',
+        completed: false,
+        reminder: {
+          enabled: true,
+          date: todayKey,
+          hour: 20,
+          minute: 0,
+          repeat: 'weekly',
+          startDate: todayKey,
+          repeatActive: true
+        }
+      }, todayKey),
+      normalizeTask({
+        id: 'tsk_sample_2',
+        title: 'تحضير حقيبة النادي والمياه',
+        notes: 'تجهيز ملابس التمرين لليوم التالي',
+        dueDate: tomorrowKey,
+        dueTime: '08:30',
+        completed: false,
+        reminder: {
+          enabled: false,
+          date: tomorrowKey,
+          hour: 8,
+          minute: 30,
+          repeat: 'none',
+          startDate: tomorrowKey
+        }
+      }, todayKey)
+    ];
 
     return {
       version: 1,
+      schemaVersion: 2,
       hasSampleData: true,
       _weeklyMigrated: true,
       settings: {
         theme: 'light-frosted',
         currency: 'ج.م',
-        dailyExpenseBudget: 450
+        dailyExpenseBudget: 450,
+        notificationSound: 'tone_calm',
+        notificationsEnabled: true
       },
       ...catalog,
       expenseEntries,
       sportLogs,
       worshipLogs,
-      weeklyWorshipLogs
+      weeklyWorshipLogs,
+      tasks: sampleTasks
     };
   }
 
@@ -319,19 +413,74 @@
     const catalog = getDefaultCatalog();
     return {
       version: 1,
+      schemaVersion: 2,
       hasSampleData: false,
       _weeklyMigrated: true,
       settings: {
         theme: 'light-frosted',
         currency: 'ج.م',
-        dailyExpenseBudget: 450
+        dailyExpenseBudget: 450,
+        notificationSound: 'tone_calm',
+        notificationsEnabled: true
       },
       ...catalog,
       expenseEntries: [],
       sportLogs: {},
       worshipLogs: {},
-      weeklyWorshipLogs: {}
+      weeklyWorshipLogs: {},
+      tasks: []
     };
+  }
+
+  function migrateParsedState(parsed) {
+    let changed = false;
+    const todayKey = toDateKey(new Date());
+
+    parsed.settings = {
+      theme: 'light-frosted',
+      currency: 'ج.م',
+      dailyExpenseBudget: 450,
+      notificationSound: 'tone_calm',
+      notificationsEnabled: true,
+      ...(parsed.settings || {})
+    };
+
+    parsed.worshipItems = (parsed.worshipItems || []).map((w) => {
+      if (!w.frequency) {
+        changed = true;
+        return { ...w, frequency: 'daily' };
+      }
+      return w;
+    });
+
+    if (!parsed.weeklyWorshipLogs) {
+      parsed.weeklyWorshipLogs = {};
+      changed = true;
+    }
+
+    if (!parsed._weeklyMigrated && !parsed.worshipItems.some((w) => w.frequency === 'weekly')) {
+      const defaultWeekly = getDefaultCatalog().worshipItems.filter((w) => w.frequency === 'weekly');
+      parsed.worshipItems.push(...defaultWeekly);
+      if (parsed.hasSampleData) {
+        parsed.weeklyWorshipLogs = buildWeeklyWorshipSeed(defaultWeekly, todayKey);
+      }
+      parsed._weeklyMigrated = true;
+      changed = true;
+    }
+
+    if (!Array.isArray(parsed.tasks)) {
+      parsed.tasks = [];
+      changed = true;
+    } else {
+      parsed.tasks = parsed.tasks.map((t) => normalizeTask(t, todayKey));
+    }
+
+    if (!parsed.schemaVersion || parsed.schemaVersion < 2) {
+      parsed.schemaVersion = 2;
+      changed = true;
+    }
+
+    return { state: parsed, changed };
   }
 
   class Store {
@@ -346,30 +495,9 @@
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && parsed.version === 1) {
-            // Migrate existing saved data to support weekly worship items cleanly
-            let changed = false;
-            parsed.worshipItems = (parsed.worshipItems || []).map((w) => {
-              if (!w.frequency) {
-                changed = true;
-                return { ...w, frequency: 'daily' };
-              }
-              return w;
-            });
-            if (!parsed.weeklyWorshipLogs) {
-              parsed.weeklyWorshipLogs = {};
-              changed = true;
-            }
-            if (!parsed._weeklyMigrated && !parsed.worshipItems.some((w) => w.frequency === 'weekly')) {
-              const defaultWeekly = getDefaultCatalog().worshipItems.filter((w) => w.frequency === 'weekly');
-              parsed.worshipItems.push(...defaultWeekly);
-              if (parsed.hasSampleData) {
-                parsed.weeklyWorshipLogs = buildWeeklyWorshipSeed(defaultWeekly, toDateKey(new Date()));
-              }
-              parsed._weeklyMigrated = true;
-              changed = true;
-            }
-            if (changed) this.saveRaw(parsed);
-            return parsed;
+            const { state, changed } = migrateParsedState(parsed);
+            if (changed) this.saveRaw(state);
+            return state;
           }
         }
       } catch (err) {
@@ -380,7 +508,26 @@
       return seeded;
     }
 
+    async initPersistence() {
+      if (!global.YawmiyatiDB) return 'localStorage';
+      const engine = await global.YawmiyatiDB.init();
+      const dbState = await global.YawmiyatiDB.loadState();
+      if (dbState && dbState.version === 1) {
+        const { state, changed } = migrateParsedState(dbState);
+        this.state = state;
+        if (changed) await global.YawmiyatiDB.saveState(this.state);
+        this.listeners.forEach((fn) => fn(this.state));
+      } else {
+        await global.YawmiyatiDB.saveState(this.state);
+      }
+      return engine;
+    }
+
     saveRaw(nextState) {
+      if (global.YawmiyatiDB) {
+        global.YawmiyatiDB.saveState(nextState);
+        return;
+      }
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
       } catch (err) {
@@ -596,22 +743,140 @@
       this.commit();
     }
 
+    // Tasks & Reminders CRUD + Smart Rollover
+    getTasks() {
+      return this.state.tasks || [];
+    }
+
+    getTaskById(id) {
+      return (this.state.tasks || []).find((t) => t.id === id) || null;
+    }
+
+    addTask(taskInput) {
+      const task = normalizeTask(taskInput);
+      if (!this.state.tasks) this.state.tasks = [];
+      this.state.tasks.unshift(task);
+      this.commit();
+      return task;
+    }
+
+    updateTask(id, updates) {
+      if (!this.state.tasks) return null;
+      const idx = this.state.tasks.findIndex((t) => t.id === id);
+      if (idx === -1) return null;
+      const current = this.state.tasks[idx];
+      const merged = normalizeTask({
+        ...current,
+        ...updates,
+        id: current.id,
+        originalDueDate: updates.dueDate && updates.dueDate !== current.dueDate
+          ? updates.dueDate
+          : (updates.originalDueDate || current.originalDueDate || current.dueDate),
+        rolledOverCount: updates.dueDate && updates.dueDate !== current.dueDate
+          ? 0
+          : (updates.rolledOverCount !== undefined ? updates.rolledOverCount : current.rolledOverCount),
+        reminder: {
+          ...current.reminder,
+          ...(updates.reminder || {})
+        },
+        updatedAt: Date.now()
+      });
+      this.state.tasks[idx] = merged;
+      this.commit();
+      return merged;
+    }
+
+    deleteTask(id) {
+      if (!this.state.tasks) return;
+      this.state.tasks = this.state.tasks.filter((t) => t.id !== id);
+      this.commit();
+    }
+
+    toggleTaskComplete(id) {
+      const t = this.getTaskById(id);
+      if (!t) return null;
+      const nextCompleted = !t.completed;
+      return this.updateTask(id, {
+        completed: nextCompleted,
+        completedAt: nextCompleted ? Date.now() : null,
+        reminder: {
+          ...t.reminder,
+          snoozedUntil: nextCompleted ? null : t.reminder.snoozedUntil
+        }
+      });
+    }
+
+    duplicateTask(id, newDueDate) {
+      const src = this.getTaskById(id);
+      if (!src) return null;
+      const todayKey = newDueDate || toDateKey(new Date());
+      const copyId = uid('tsk');
+      return this.addTask({
+        id: copyId,
+        title: src.title,
+        notes: src.notes,
+        dueDate: todayKey,
+        originalDueDate: todayKey,
+        dueTime: src.dueTime,
+        completed: false,
+        completedAt: null,
+        rolledOverCount: 0,
+        reminder: {
+          ...src.reminder,
+          date: todayKey,
+          startDate: todayKey,
+          snoozedUntil: null,
+          notificationId: hashNotificationId(copyId)
+        }
+      });
+    }
+
+    /**
+     * Smart Rollover: Carries over incomplete past-due tasks to todayKey
+     * without duplicating or deleting them, and keeps them incomplete until finished.
+     */
+    rolloverIncompleteTasks(todayKey) {
+      const targetDay = todayKey || toDateKey(new Date());
+      if (!Array.isArray(this.state.tasks) || this.state.tasks.length === 0) return 0;
+
+      let count = 0;
+      this.state.tasks = this.state.tasks.map((t) => {
+        if (!t.completed && t.dueDate && t.dueDate < targetDay) {
+          count += 1;
+          return {
+            ...t,
+            originalDueDate: t.originalDueDate || t.dueDate,
+            dueDate: targetDay,
+            rolledOverCount: (t.rolledOverCount || 0) + 1,
+            updatedAt: Date.now()
+          };
+        }
+        return t;
+      });
+
+      if (count > 0) {
+        this.commit();
+      }
+      return count;
+    }
+
+    setNotificationSound(toneId) {
+      const valid = NOTIFICATION_TONES.some((t) => t.id === toneId);
+      this.updateSettings({ notificationSound: valid ? toneId : 'tone_calm' });
+    }
+
     // Reset & Backup
     clearAllToFresh() {
-      const theme = this.state.settings.theme;
-      const currency = this.state.settings.currency;
+      const savedSettings = { ...this.state.settings };
       this.state = createEmptyState();
-      this.state.settings.theme = theme;
-      this.state.settings.currency = currency;
+      this.state.settings = { ...this.state.settings, ...savedSettings };
       this.commit();
     }
 
     restoreDemoData() {
-      const theme = this.state.settings.theme;
-      const currency = this.state.settings.currency;
+      const savedSettings = { ...this.state.settings };
       this.state = createSeedState();
-      this.state.settings.theme = theme;
-      this.state.settings.currency = currency;
+      this.state.settings = { ...this.state.settings, ...savedSettings };
       this.commit();
     }
 
@@ -624,21 +889,24 @@
       if (!parsed || !parsed.expenseCategories || !parsed.sportsItems || !parsed.worshipItems) {
         throw new Error('ملف النسخة الاحتياطية غير صالح');
       }
-      this.state = {
+      const { state } = migrateParsedState({
         ...createEmptyState(),
         ...parsed,
         version: 1
-      };
+      });
+      this.state = state;
       this.commit();
     }
   }
 
   global.YawmiyatiStore = {
     THEMES,
+    NOTIFICATION_TONES,
     toDateKey,
     parseDateKey,
     addDays,
     getWeekKey,
+    hashNotificationId,
     store: new Store()
   };
 })(window);

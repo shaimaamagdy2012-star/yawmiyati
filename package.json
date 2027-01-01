@@ -1,0 +1,23 @@
+{
+  "name": "yawmiyati-mobile",
+  "version": "2.0.0",
+  "description": "يوميّاتي - تطبيق متابعة المهام والتذكيرات والمصاريف والرياضة والعبادات لـ Android و iOS",
+  "private": true,
+  "scripts": {
+    "test": "node tests/run-tests.mjs",
+    "build:web": "node scripts/prepare-native.mjs --web-only",
+    "prepare:android": "node scripts/prepare-native.mjs --platform=android",
+    "prepare:ios": "node scripts/prepare-native.mjs --platform=ios",
+    "prepare:all": "node scripts/prepare-native.mjs --platform=all"
+  },
+  "dependencies": {
+    "@capacitor-community/sqlite": "^6.0.2",
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/core": "^6.2.0",
+    "@capacitor/ios": "^6.2.0",
+    "@capacitor/local-notifications": "^6.1.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.0"
+  }
+}
